@@ -981,7 +981,9 @@ function statusKolom(s) {
   if (nama.startsWith("Requested at launch")) {
     return `Diminta saat peluncuran, Windows tidak bisa memastikannya: ${nilai.replace("low graphics", "grafis rendah")}`;
   }
-  return `${nama.replace("RAM limit", "Batas RAM").replace("Low priority", "Prioritas rendah")}: ${NILAI_KOLOM[nilai] ?? nilai}`;
+  const naik = /^raised by another program to (\d+) MB; CAM doesn’t change it back$/.exec(nilai);
+  const isi = naik ? `dinaikkan program lain menjadi ${naik[1]} MB; CAM tidak mengembalikannya` : NILAI_KOLOM[nilai] ?? KAMUS[nilai] ?? nilai;
+  return `${nama.replace("RAM limit", "Batas RAM").replace("Low priority", "Prioritas rendah")}: ${isi}`;
 }
 
 const POLA_LAMA = [

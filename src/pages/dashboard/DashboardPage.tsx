@@ -351,7 +351,7 @@ export function DashboardPage() {
   const profil = kb ? ({ normal: 'Normal', balanced_afk: 'Balanced AFK', deep_afk: 'Deep AFK', custom: 'Custom' } as const)[kb.diminta.profil] : a?.hemat ? 'Saver' : 'Normal'
   const fpsBatas = kb?.diminta.fps.nilai ?? (a?.hemat ? a.hemat_fps || 10 : a?.fps_cap || null)
   const ramBatas = kb?.diminta.ws_mb.nilai ?? null
-  const terpasang = (st?: string) => (st === 'terpasang' ? ' ✓' : st === 'gagal' || st === 'hilang' ? ' ✗' : '')
+  const terpasang = (st?: string) => (st === 'terpasang' ? ' ✓' : st === 'gagal' || st === 'hilang' || st === 'terkunci' || st === 'dinaikkan' ? ' ✗' : '')
 
   const bawaKeDepan = async () => {
     if (!pid) return

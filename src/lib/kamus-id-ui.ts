@@ -6,6 +6,10 @@ export function pasangPenerjemah(fn) {
 }
 
 export const KAMUS_UI = {
+  "Over the RAM limit": "Melewati batas RAM",
+  "on, but Windows keeps more in RAM (memory it can’t trim, often the graphics driver’s)": "aktif, tetapi Windows menahan lebih banyak di RAM (memori yang tak bisa dipangkas, sering milik driver grafis)",
+  "Raised by another program": "Dinaikkan program lain",
+  "raised by another program; CAM doesn’t change it back": "dinaikkan program lain; CAM tidak mengembalikannya",
   "Open the Chudai Account Manager repository on GitHub": "Buka repositori Chudai Account Manager di GitHub",
   "Couldn’t read the update’s progress. Try again from About.": "Kemajuan pembaruan tidak bisa dibaca. Coba lagi dari Tentang.",
   "Couldn’t read the update’s progress. If it’s still downloading, press the download button again to follow it.": "Kemajuan pembaruan tidak bisa dibaca. Bila masih mengunduh, tekan tombol unduh lagi untuk mengikutinya.",

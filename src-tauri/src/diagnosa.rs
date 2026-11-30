@@ -75,20 +75,34 @@ pub fn label_integritas(icacls: &str) -> String {
     }
 }
 
+pub fn nama_akun(akun: &[crate::store::Account]) -> Vec<String> {
+    akun.iter()
+        .flat_map(|a| [a.username.clone(), a.display_name.clone(), a.alias.clone()])
+        .filter(|n| n.trim().chars().count() >= 2)
+        .collect()
+}
+
 pub fn samarkan_nama(teks: &str, nama: &[String]) -> String {
     let mut t = teks.to_string();
     let mut urut: Vec<&String> = nama.iter().filter(|n| n.trim().chars().count() >= 2).collect();
     urut.sort_by_key(|n| std::cmp::Reverse(n.len()));
+    let kata = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
     for n in urut {
         let cari = n.to_ascii_lowercase();
+        let pendek = n.trim().chars().count() < 4;
+        let rendah = t.to_ascii_lowercase();
+        let r = rendah.as_bytes();
         let mut hasil = String::with_capacity(t.len());
-        let mut sisa = t.as_str();
-        while let Some(i) = sisa.to_ascii_lowercase().find(&cari) {
-            hasil.push_str(&sisa[..i]);
-            hasil.push_str("<account>");
-            sisa = &sisa[i + n.len()..];
+        let mut k = 0;
+        while let Some(p) = rendah[k..].find(&cari) {
+            let a = k + p;
+            let z = a + cari.len();
+            let utuh = !pendek || ((a == 0 || !kata(r[a - 1])) && (z >= r.len() || !kata(r[z])));
+            hasil.push_str(&t[k..a]);
+            hasil.push_str(if utuh { "<account>" } else { &t[a..z] });
+            k = z;
         }
-        hasil.push_str(sisa);
+        hasil.push_str(&t[k..]);
         t = hasil;
     }
     t

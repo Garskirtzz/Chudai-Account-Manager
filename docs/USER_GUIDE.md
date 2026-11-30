@@ -250,7 +250,13 @@ CAM talks to roblox.com services and Roblox's download CDN, and to GitHub when i
 
 **GitHub** in Settings → About opens this app's page on GitHub in your browser.
 
-**Settings → About → Diagnostics → Copy diagnostics** copies a report to the clipboard (or **Save to file…**): Windows and graphics driver versions, crashes, blue screens and graphics resets from the last 7 days, and this app's state. It only reads, and contains no cookies, account names or your Windows user name. Paste it into your bug report.
+**Settings → About → Diagnostics → Copy diagnostics** copies a report to the clipboard (or **Save to file…**). It only reads, and contains no cookies, account names or your Windows user name. Paste it into your bug report. It holds:
+
+- the app's state now: settings, each running client (tracking, window, RAM limit as Windows reports it, CPU/RAM/GPU), Anti-AFK, launch target, Roblox's frame-rate setting, updates, and the last 40 lines of Output;
+- **the last 30 days**: this app's error messages (every error shown in Output is kept for 45 days, so a problem from weeks ago still shows), its own log, disconnects and crashes from History, and Windows crashes, blue screens and graphics resets. The same message is listed once with how often it happened;
+- the end of the 3 newest Roblox client logs.
+
+The copied report stays on the clipboard until you copy something else.
 
 ## Updates
 

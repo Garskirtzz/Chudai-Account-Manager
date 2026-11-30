@@ -12,6 +12,7 @@ extern "system" {
     fn GetLastError() -> u32;
     fn GetProcessTimes(h: *mut c_void, buat: *mut u64, keluar: *mut u64, kernel: *mut u64, user: *mut u64) -> i32;
     fn K32EmptyWorkingSet(h: *mut c_void) -> i32;
+    fn GetProcessWorkingSetSizeEx(h: *mut c_void, min: *mut usize, max: *mut usize, flags: *mut u32) -> i32;
 }
 
 struct Handle(*mut c_void);
@@ -51,6 +52,16 @@ fn trim_inti(pid: u32, mulai: u64, btid: Option<u64>) -> Result<(), String> {
         return Err(format!("Couldn't trim Roblox process {pid} (error {}).", unsafe { GetLastError() }));
     }
     Ok(())
+}
+
+pub fn batas_ws_keras_mb(pid: u32, mulai: u64) -> Result<Option<u64>, String> {
+    const QUOTA_LIMITS_HARDWS_MAX_ENABLE: u32 = 0x4;
+    let h = buka(pid, mulai, 0)?;
+    let (mut min, mut max, mut flags) = (0usize, 0usize, 0u32);
+    if unsafe { GetProcessWorkingSetSizeEx(h.0, &mut min, &mut max, &mut flags) } == 0 {
+        return Err(format!("Couldn't read the working set limit of process {pid} (error {}).", unsafe { GetLastError() }));
+    }
+    Ok((flags & QUOTA_LIMITS_HARDWS_MAX_ENABLE != 0).then_some(max as u64 / 1_048_576))
 }
 
 pub const AMBANG_TRIM_MB: f64 = 768.0;

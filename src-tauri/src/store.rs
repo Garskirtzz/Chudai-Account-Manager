@@ -588,7 +588,7 @@ pub fn pasang_catatan_crash(versi: &'static str) {
             .map(|s| s.to_string())
             .or_else(|| info.payload().downcast_ref::<String>().cloned())
             .unwrap_or_else(|| "(no message)".into());
-        let pesan = samarkan_cookie(&pesan);
+        let pesan = samarkan_cookie(&tanpa_kutipan(&pesan));
         let lokasi = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
         let detik = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -600,16 +600,56 @@ pub fn pasang_catatan_crash(versi: &'static str) {
     }));
 }
 
+fn tanpa_kutipan(pesan: &str) -> String {
+    let mut hasil = String::new();
+    let mut di_dalam = false;
+    for c in pesan.chars() {
+        if c == '`' {
+            if !di_dalam {
+                hasil.push_str("`…`");
+            }
+            di_dalam = !di_dalam;
+        } else if !di_dalam {
+            hasil.push(c);
+        }
+    }
+    hasil.chars().take(300).collect()
+}
+
 fn tulis_crash_log(baris: &str) {
     let _ = std::fs::create_dir_all(data_dir());
     let berkas = data_dir().join("crash.log");
     if std::fs::metadata(&berkas).map(|m| m.len() > 256 * 1024).unwrap_or(false) {
-        let _ = std::fs::remove_file(&berkas);
+        let isi = std::fs::read_to_string(&berkas).unwrap_or_default();
+        let _ = std::fs::write(&berkas, pangkas_crash_log(&isi));
     }
+    let baris: String = if baris.len() > 8192 { format!("{}…\n", baris.chars().take(8000).collect::<String>().trim_end()) } else { baris.to_string() };
+    let baris = baris.as_str();
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&berkas) {
         use std::io::Write;
         let _ = f.write_all(baris.as_bytes());
     }
+}
+
+pub fn pangkas_crash_log(isi: &str) -> String {
+    const SISA: usize = 128 * 1024;
+    let mut simpan: Vec<String> = Vec::new();
+    let mut total = 0usize;
+    for l in isi.lines().rev() {
+        if simpan.is_empty() {
+            let l: String = l.chars().take(8000).collect();
+            total += l.len() + 1;
+            simpan.push(l);
+            continue;
+        }
+        if total + l.len() + 1 > SISA {
+            break;
+        }
+        total += l.len() + 1;
+        simpan.push(l.to_string());
+    }
+    simpan.reverse();
+    if simpan.is_empty() { String::new() } else { format!("{}\n", simpan.join("\n")) }
 }
 
 pub fn catat_kejadian(pesan: &str) {

@@ -34,8 +34,15 @@ const TEKS_KOLOM: Partial<Record<StatusKolom, string>> = {
   terpasang: 'applied',
   gagal: 'failed',
   hilang: 'lost',
+  terkunci: 'on, but Windows keeps more in RAM (memory it can’t trim, often the graphics driver’s)',
+  dinaikkan: 'raised by another program; CAM doesn’t change it back',
   diminta: 'relaunch to apply',
   tidak_diketahui: 'not tracked',
+}
+
+function teksKolom(s: StatusKolom, k: StatusKlienKebijakan) {
+  if (s === 'dinaikkan' && k.batas_windows_mb != null) return `raised by another program to ${k.batas_windows_mb} MB; CAM doesn’t change it back`
+  return TEKS_KOLOM[s]
 }
 
 export function StatusKebijakan({ k }: { k?: StatusKlienKebijakan }) {
@@ -48,11 +55,13 @@ export function StatusKebijakan({ k }: { k?: StatusKlienKebijakan }) {
   if (!kolom.length && !minta.length) return null
   const ada = (s: StatusKolom) => kolom.some(([, x]) => x === s)
   const [tone, teks]: [StatusTone, string] = ada('gagal') || ada('hilang') ? ['warning', 'Not fully applied']
+    : ada('dinaikkan') ? ['warning', 'Raised by another program']
+    : ada('terkunci') ? ['warning', 'Over the RAM limit']
     : ada('diminta') ? ['muted', 'Relaunch to apply']
     : ada('tidak_diketahui') ? ['muted', 'Not tracked']
     : ada('terpasang') ? ['success', 'Limits applied']
     : ['muted', 'Requested']
-  const rincian = [...kolom.map(([nama, s]) => `${nama}: ${TEKS_KOLOM[s]}`), ...(minta.length ? [`Requested at launch, Windows can't confirm it: ${minta.join(', ')}`] : [])].join(' · ')
+  const rincian = [...kolom.map(([nama, s]) => `${nama}: ${teksKolom(s, k)}`), ...(minta.length ? [`Requested at launch, Windows can't confirm it: ${minta.join(', ')}`] : [])].join(' · ')
   return <span title={rincian}><StatusLabel tone={tone} className="text-xs">{teks}</StatusLabel></span>
 }
 

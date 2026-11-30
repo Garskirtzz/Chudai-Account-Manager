@@ -36,6 +36,7 @@ mod profil;
 mod discord;
 mod kehadiran;
 mod performa;
+mod jurnal;
 mod darurat;
 mod baki;
 mod jelajah;
@@ -805,8 +806,8 @@ fn terapkan_preset_folder(state: State<AppState>, id: String) -> Result<usize, S
 }
 
 #[tauri::command]
-async fn diagnosa(state: State<'_, AppState>) -> Result<String, String> {
-    let teks = laporan_diagnosa(&state).await;
+async fn diagnosa(state: State<'_, AppState>, tambahan: Option<String>) -> Result<String, String> {
+    let teks = laporan_diagnosa(&state, tambahan).await;
     let salin = teks.clone();
     tauri::async_runtime::spawn_blocking(move || papanklip::salin(&salin))
         .await
@@ -1031,9 +1032,9 @@ fn teks_batch(total: usize, masuk: usize, gagal: usize, dihentikan: bool, indone
 }
 
 #[tauri::command]
-async fn simpan_diagnosa(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<String, String> {
+async fn simpan_diagnosa(app: tauri::AppHandle, state: State<'_, AppState>, tambahan: Option<String>) -> Result<String, String> {
     use tauri_plugin_dialog::DialogExt;
-    let teks = laporan_diagnosa(&state).await;
+    let teks = laporan_diagnosa(&state, tambahan).await;
     let pilih = app.dialog().file().set_file_name("CAM-diagnostics.txt").add_filter("Text", &["txt"]);
     let jalur = tauri::async_runtime::spawn_blocking(move || pilih.blocking_save_file())
         .await
@@ -1045,14 +1046,14 @@ async fn simpan_diagnosa(app: tauri::AppHandle, state: State<'_, AppState>) -> R
     Ok(jalur.display().to_string())
 }
 
-async fn laporan_diagnosa(state: &State<'_, AppState>) -> String {
+async fn laporan_diagnosa(state: &State<'_, AppState>, tambahan: Option<String>) -> String {
     let (multi, ket_multi) = {
         let g = state.singleton.lock().unwrap_or_else(|e| e.into_inner());
         (g.aktif(), g.keterangan.clone())
     };
     let ket_multi = if ket_multi.is_empty() { "-".to_string() } else { ket_multi };
     let (aktif, n, total) = state.proteksi.status();
-    diagnosa_inti(&state.store, Some(&state.pelacak), multi).await.replacen(
+    diagnosa_inti(&state.store, Some(&state.pelacak), multi, tambahan).await.replacen(
         "\nRoblox client:",
         &format!("\nMulti-instance lock: {ket_multi}\nSign-in protection active: {} ({n}/{total} files)\nRoblox client:", if aktif { "yes" } else { "no" }),
         1,
@@ -1114,11 +1115,13 @@ async fn diagnosa_lanjut(store: &Mutex<Store>, pelacak: Option<&pantau::Pelacak>
     .await
     .unwrap_or_default();
     let pantau_status = pelacak.map(|p| p.status_monitor()).unwrap_or_default();
+    let rincian = pelacak.map(|p| p.rincian_diagnosa()).unwrap_or_default();
+    let (jendela_semua, macet_semua, pid_depan) = tauri::async_runtime::spawn_blocking(|| (jendela::daftar(), jendela::pid_macet(), jendela::pid_depan())).await.unwrap_or_default();
     let btid: Vec<u64> = klien.iter().map(|k| k.btid).collect();
     let catatan = performa::catatan_hidup(&btid);
     let kini = pantau::kini();
     let s = store.lock().unwrap_or_else(|e| e.into_inner());
-    let nama: Vec<String> = s.accounts.iter().flat_map(|a| [a.username.clone(), a.display_name.clone(), a.alias.clone()]).collect();
+    let nama = diagnosa::nama_akun(&s.accounts);
     let mut t = String::new();
 
     let ya = |b: bool| if b { "on" } else { "off" };
@@ -1151,7 +1154,7 @@ async fn diagnosa_lanjut(store: &Mutex<Store>, pelacak: Option<&pantau::Pelacak>
     let _ = writeln!(t, "{}", diagnosa::ringkas_akun(&s.accounts, &diagnosa::iso_utc(kini)));
     let mut galat: std::collections::BTreeMap<String, usize> = Default::default();
     for a in s.accounts.iter().filter(|a| !a.last_error.is_empty()) {
-        *galat.entry(diagnosa::samarkan_angka_panjang(&diagnosa::samarkan_nama(&a.last_error, &nama))).or_default() += 1;
+        *galat.entry(diagnosa::samarkan_angka_panjang(&saring::samarkan_kode(&diagnosa::samarkan_nama(&a.last_error, &nama)))).or_default() += 1;
     }
     for (g, n) in &galat {
         let _ = writeln!(t, "  cookie error x{n}: {g}");
@@ -1191,8 +1194,21 @@ async fn diagnosa_lanjut(store: &Mutex<Store>, pelacak: Option<&pantau::Pelacak>
         let batas = match (akun, snap.iter().find(|p| p.pid == k.pid)) {
             (Some(a), Some(p)) => {
                 let kini_p = performa::ProsesKini { pid: p.pid, mulai: p.mulai, ws_mb: p.working_set as f64 / 1_048_576.0, prioritas: p.prioritas };
-                let st = performa::status_klien(a, s.grafis_ringan, catatan.get(&k.btid), kini_p);
-                format!("RAM limit {:?}, low priority {:?}, FPS {:?}", st.ws, st.prioritas, st.fps)
+                let ws_diminta = performa::kebijakan_akun(a, s.grafis_ringan).ws_mb.nilai;
+                let keras_kini = ws_diminta.and_then(|_| kendali::batas_ws_keras_mb(p.pid, p.mulai).ok());
+                if let Some(v) = keras_kini {
+                    performa::catat_batas_windows(p.pid, p.mulai, v, kini);
+                }
+                let st = performa::status_klien(a, s.grafis_ringan, catatan.get(&k.btid), kini_p, || keras_kini);
+                let rinci = st.diminta.ws_mb.nilai.map_or(String::new(), |m| {
+                    let windows = match keras_kini {
+                        Some(Some(mb)) => format!("on, {mb} MB"),
+                        Some(None) => "OFF".into(),
+                        None => "unreadable".into(),
+                    };
+                    format!(" (setting {m} MB, WS at this check {:.0} MB, Windows hard limit: {windows})", kini_p.ws_mb)
+                });
+                format!("RAM limit {:?}{rinci}, low priority {:?}, FPS {:?}", st.ws, st.prioritas, st.fps)
             }
             _ => "unknown (no matching account)".into(),
         };
@@ -1209,6 +1225,79 @@ async fn diagnosa_lanjut(store: &Mutex<Store>, pelacak: Option<&pantau::Pelacak>
             t,
             "Client {}: {} | account matched: {} | {} | {}\n  {}",
             i + 1, versi, if akun.is_some() { "yes" } else { "no" }, status, batas, angka
+        );
+        let mulai_p = snap.iter().find(|p| p.pid == k.pid).map(|p| p.mulai);
+        if let Some((c, m)) = catatan.get(&k.btid).zip(mulai_p).filter(|(c, m)| c.pid == k.pid && c.mulai == *m) {
+            if let Some(mb_luncur) = c.ws_mb {
+                let mut b = vec![format!("set by CAM at launch: {mb_luncur} MB ({})", if c.ws_terpasang { "applied" } else { "FAILED" })];
+                let bacaan = performa::riwayat_batas(k.pid, m);
+                if !bacaan.is_empty() {
+                    let teks: Vec<String> = bacaan.iter().map(|(t, v)| format!("{} {}", v.map_or("OFF".to_string(), |x| format!("{x} MB")), diagnosa::lalu(kini - t))).collect();
+                    b.push(format!("Windows reported: {}", teks.join(" -> ")));
+                }
+                let _ = writeln!(t, "  RAM limit history: {}", b.join(" | "));
+            }
+        }
+        let r = akun.and_then(|a| rincian.iter().find(|r| r.akun_id == a.id && (r.pid == Some(k.pid) || (r.pid.is_none() && satu_klien(&a.id)))));
+        let pelacak_teks = r.map_or("not followed by CAM (started outside CAM, or CAM stopped following it)".to_string(), |r| {
+            let mut b = vec![format!("launched {}", diagnosa::lalu(kini - r.sejak))];
+            if let Some(m) = r.masuk_at {
+                b.push(format!("first in game {}", diagnosa::lalu(kini - m)));
+            }
+            if let Some(p) = r.putus_at {
+                b.push(format!("disconnected for {}", diagnosa::lalu(kini - p).trim_end_matches(" ago")));
+            }
+            if r.teleport {
+                b.push("teleporting".into());
+            }
+            if r.hang > 0 {
+                b.push(format!("not responding x{}", r.hang));
+            }
+            if r.dilaporkan {
+                b.push("followed again after a problem that was not rejoined".into());
+            }
+            b.push(format!("log {}", if r.log_ada { "found" } else { "NOT found" }));
+            b.push(match r.afk_at {
+                Some(a) if akun.is_some_and(|x| x.anti_afk) => format!("anti-AFK last press {}", diagnosa::lalu(kini - a)),
+                _ if akun.is_some_and(|x| x.anti_afk) => "anti-AFK: no press yet".into(),
+                _ => "anti-AFK off".into(),
+            });
+            b.join(" | ")
+        });
+        let jendela_teks = jendela_semua.iter().find(|j| j.pid == k.pid).map_or("no visible window".to_string(), |j| {
+            let ukuran = if kecil::minimize(j.hwnd) {
+                "minimized".to_string()
+            } else if j.w < 800 || j.h < 600 {
+                format!("{}x{} (Tiny)", j.w, j.h)
+            } else {
+                format!("{}x{}", j.w, j.h)
+            };
+            format!("{ukuran} | in front: {} | not responding: {}", if pid_depan == k.pid { "yes" } else { "no" }, if macet_semua.contains(&k.pid) { "yes" } else { "no" })
+        });
+        let _ = writeln!(t, "  tracker: {pelacak_teks}\n  window: {jendela_teks}");
+    }
+
+    let _ = writeln!(t, "\n==== Anti-AFK ====");
+    {
+        let aktif: Vec<&String> = s.accounts.iter().filter(|a| a.anti_afk).map(|a| &a.id).collect();
+        let dijaga: Vec<crate::afk::KlienAfk> = pelacak.map(|p| p.klien_afk()).unwrap_or_default().into_iter().filter(|c| aktif.contains(&&c.0) && !macet_semua.contains(&c.2)).collect();
+        let diam = afk::diam_ms();
+        let penuh = afk::layar_penuh();
+        let depan_dijaga = pid_depan != 0 && dijaga.iter().any(|c| c.2 == pid_depan);
+        let depan_roblox = klien.iter().any(|k| k.pid == pid_depan);
+        let menahan = afk::layar_penuh_menghalangi(penuh, depan_dijaga);
+        let _ = writeln!(
+            t,
+            "Interval: every {} min | accounts with Anti-AFK: {} | clients guarded now (in game, followed, responding): {}",
+            afk::menit_sah(s.afk_menit), aktif.len(), dijaga.len()
+        );
+        let _ = writeln!(
+            t,
+            "Now: user idle {} s | full-screen app: {} | in front: {} | a press now would: {}",
+            diam / 1000,
+            if penuh { "yes" } else { "no" },
+            if depan_dijaga { "a guarded Roblox client" } else if depan_roblox { "a Roblox client without Anti-AFK" } else { "another app" },
+            if dijaga.is_empty() { "nothing to press" } else if diam < afk::DIAM_MS { "wait (the user is active)" } else if menahan { "wait (a full-screen app or game)" } else { "go ahead" }
         );
     }
 
@@ -1230,13 +1319,69 @@ async fn diagnosa_lanjut(store: &Mutex<Store>, pelacak: Option<&pantau::Pelacak>
         jml(kap.normal.jumlah), kap.normal.per_klien_mb, jml(kap.balanced_afk.jumlah), kap.balanced_afk.per_klien_mb, jml(kap.deep_afk.jumlah), kap.deep_afk.per_klien_mb
     );
 
-    let _ = writeln!(t, "\n==== Recent disconnects and crashes (History, newest 15) ====");
+    let _ = writeln!(t, "\n==== Launching ====");
+    {
+        let ada = |v: &str| if v.trim().is_empty() { "no" } else { "yes" };
+        match &s.target_terakhir {
+            Some(x) => {
+                let _ = writeln!(
+                    t,
+                    "Launch target: game {} | specific server {} | private server link {} | follow a player {} | delay {} s",
+                    ada(&x.place_id), ada(&x.job_id), ada(&x.link_code), ada(&x.ikuti), if x.jeda.trim().is_empty() { "default".to_string() } else { x.jeda.trim().to_string() }
+                );
+            }
+            None => {
+                let _ = writeln!(t, "Launch target: none saved");
+            }
+        }
+        let sendiri: Vec<&store::TargetLuncur> = s.accounts.iter().filter_map(|a| a.target_sendiri.as_ref()).collect();
+        let n = |f: &dyn Fn(&store::TargetLuncur) -> bool| sendiri.iter().filter(|x| f(x)).count();
+        let _ = writeln!(
+            t,
+            "Own targets: {} accounts (follow a player {}, specific server {}, private server {}, game only {}) | saved servers: {}",
+            sendiri.len(),
+            n(&|x| !x.ikuti.trim().is_empty()),
+            n(&|x| !x.job_id.trim().is_empty()),
+            n(&|x| !x.link_code.trim().is_empty()),
+            n(&|x| x.ikuti.trim().is_empty() && x.job_id.trim().is_empty() && x.link_code.trim().is_empty() && !x.place_id.trim().is_empty()),
+            s.server_tersimpan.len()
+        );
+    }
+
+    let _ = writeln!(t, "\n==== Roblox frame-rate setting (GlobalBasicSettings) ====");
+    let cap = |v: Option<i32>| v.map_or("-".to_string(), |c| if c < 0 { "no limit".into() } else { c.to_string() });
+    let _ = writeln!(t, "FramerateCap now: {} | the user's own value CAM keeps: {} | last written by CAM: {}", cap(hemat::cap_terbaca()), cap(s.cap_asli), cap(s.cap_kami.last().copied()));
+
+    let _ = writeln!(t, "\n==== Updates ====");
+    let _ = writeln!(t, "{}", diagnosa::samarkan_nama(&pembaruan::ringkas_diagnosa(), &nama));
+
+    let _ = writeln!(t, "\n==== Disconnects and crashes (History) ====");
+    {
+        let batas = kini - 30 * 86_400;
+        let baru: Vec<&store::CatatanMasalah> = s.masalah.iter().filter(|x| x.at >= batas).collect();
+        let mut per: std::collections::BTreeMap<&str, usize> = Default::default();
+        for x in &baru {
+            *per.entry(x.jenis.as_str()).or_default() += 1;
+        }
+        let hari: std::collections::BTreeSet<i64> = baru.iter().map(|x| x.at / 86_400).collect();
+        let _ = writeln!(
+            t,
+            "Last 30 days: {} on {} days ({}) | stored: {} of up to {} | oldest stored: {}",
+            baru.len(),
+            hari.len(),
+            if per.is_empty() { "none".to_string() } else { per.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join(", ") },
+            s.masalah.len(),
+            store::MAKS_MASALAH,
+            s.masalah.iter().map(|x| x.at).min().map_or("-".to_string(), |a| format!("{} ({})", diagnosa::iso_utc(a), diagnosa::lalu(kini - a)))
+        );
+    }
+    let _ = writeln!(t, "Newest 25:");
     let mut masalah: Vec<&store::CatatanMasalah> = s.masalah.iter().collect();
     masalah.sort_by_key(|x| std::cmp::Reverse(x.at));
     if masalah.is_empty() {
         let _ = writeln!(t, "(none)");
     }
-    for x in masalah.into_iter().take(15) {
+    for x in masalah.into_iter().take(25) {
         let _ = writeln!(
             t,
             "{} ({}) [{}] after {} | {}",
@@ -1245,12 +1390,19 @@ async fn diagnosa_lanjut(store: &Mutex<Store>, pelacak: Option<&pantau::Pelacak>
         );
     }
 
+    let aman_cam = |m: &str| diagnosa::samarkan_angka_panjang(&saring::samarkan_kode(&diagnosa::samarkan_nama(m, &nama)));
+    let _ = writeln!(t, "\n==== CAM errors (Output, last 30 days; kept {} days) ====", jurnal::HARI_SIMPAN);
+    let _ = write!(t, "{}", jurnal::ringkas(&jurnal::baca(), kini, 30, 80, aman_cam));
+    let crash = dirs::data_dir().and_then(|d| std::fs::read_to_string(d.join("RobloxAccountManager").join("crash.log")).ok()).unwrap_or_default();
+    let _ = writeln!(t, "\n==== CAM log (crash.log, last 30 days, the same message grouped) ====");
+    let _ = write!(t, "{}", jurnal::ringkas(&jurnal::dari_crash_log(&crash), kini, 30, 40, aman_cam));
+
     let _ = writeln!(t, "\n==== CAM folders (integrity) ====");
     let _ = write!(t, "{icacls}");
     t
 }
 
-async fn diagnosa_inti(store: &Mutex<Store>, pelacak: Option<&pantau::Pelacak>, multi: bool) -> String {
+async fn diagnosa_inti(store: &Mutex<Store>, pelacak: Option<&pantau::Pelacak>, multi: bool, tambahan: Option<String>) -> String {
     let cam = {
         let s = store.lock().unwrap_or_else(|e| e.into_inner());
         let hemat = s.accounts.iter().filter(|a| a.hemat).count();
@@ -1330,7 +1482,7 @@ async fn diagnosa_inti(store: &Mutex<Store>, pelacak: Option<&pantau::Pelacak>, 
     .unwrap_or_default();
     let nama: Vec<String> = {
         let s = store.lock().unwrap_or_else(|e| e.into_inner());
-        s.accounts.iter().flat_map(|a| [a.username.clone(), a.display_name.clone(), a.alias.clone()]).filter(|n| !n.trim().is_empty()).collect()
+        diagnosa::nama_akun(&s.accounts)
     };
     let log_roblox = tauri::async_runtime::spawn_blocking(move || match pantau::dir_log() {
         Some(d) => saring::ekor_log_roblox(&d, &nama, 3, 60),
@@ -1343,9 +1495,17 @@ async fn diagnosa_inti(store: &Mutex<Store>, pelacak: Option<&pantau::Pelacak>, 
         .map(|d| d.as_secs())
         .unwrap_or(0);
     let lanjut = diagnosa_lanjut(store, pelacak).await;
+    let jendela_cam = match tambahan.as_deref().map(str::trim).filter(|x| !x.is_empty()) {
+        Some(x) => {
+            let x: String = x.chars().take(20_000).collect();
+            format!("\n\n==== CAM window (view, Output of this session) ====\n{}", diagnosa::samarkan_angka_panjang(&saring::samarkan_kode(&x)))
+        }
+        None => String::new(),
+    };
     let teks = format!(
-        "Chudai Account Manager diagnostics\nCAM version: {}\nCreated (unix time): {detik}\n\n==== CAM ====\n{cam}\n{}\n{}\n\n==== Roblox client logs (newest 3, filtered: tickets, cookies, server codes, IPs, job IDs, user IDs and account names removed) ====\n{}",
+        "Chudai Account Manager diagnostics\nCAM version: {}\nCreated: {} (unix {detik})\nCovers: now (settings, clients, memory, anti-AFK) | CAM errors and CAM log: last 30 days | History: last 30 days + newest 25 | Windows events: last 30 days | Roblox logs: the 3 newest clients | Output: this session\n\n==== CAM ====\n{cam}\n{}{jendela_cam}\n{}\n\n==== Roblox client logs (newest 3, filtered: tickets, cookies, server codes, IPs, job IDs, user IDs and account names removed) ====\n{}",
         env!("CARGO_PKG_VERSION"),
+        diagnosa::iso_utc(detik as i64),
         lanjut.trim_end(),
         windows.trim_end(),
         log_roblox.trim_end()
@@ -1354,12 +1514,12 @@ async fn diagnosa_inti(store: &Mutex<Store>, pelacak: Option<&pantau::Pelacak>, 
     let teks = if user.len() >= 2 { teks.replace(&user, "<user>") } else { teks };
     let nama_semua: Vec<String> = {
         let s = store.lock().unwrap_or_else(|e| e.into_inner());
-        s.accounts.iter().flat_map(|a| [a.username.clone(), a.display_name.clone(), a.alias.clone()]).filter(|n| n.trim().chars().count() >= 3).collect()
+        diagnosa::nama_akun(&s.accounts)
     };
     let teks = diagnosa::samarkan_nama(&teks, &nama_semua);
     let mesin = std::env::var("COMPUTERNAME").unwrap_or_default();
     let teks = if mesin.len() >= 2 { teks.replace(&mesin, "<pc>") } else { teks };
-    store::samarkan_cookie(&teks)
+    store::samarkan_cookie(&saring::samarkan_kode_laporan(&teks))
 }
 
 #[tauri::command]
@@ -1682,7 +1842,7 @@ fn ram_dipakai_mb(s: &Store, klien: &[launcher::KlienProses], snap: &[sumber::Pr
             let ws_mb = p.working_set as f64 / 1_048_576.0;
             let kini = performa::ProsesKini { pid: p.pid, mulai: p.mulai, ws_mb, prioritas: p.prioritas };
             let batas = s.accounts.iter().find(|a| a.browser_tracker_id == k.btid).and_then(|a| performa::kebijakan_akun(a, s.grafis_ringan).ws_mb.nilai);
-            let terpasang = performa::status_ws(batas, catatan.get(&k.btid), kini) == performa::StatusKolom::Terpasang;
+            let terpasang = performa::status_ws(batas, catatan.get(&k.btid), kini, || None) == performa::StatusKolom::Terpasang;
             Some(anggaran::pakai_klien_mb(batas, terpasang, ws_mb))
         })
         .sum()
@@ -1724,7 +1884,13 @@ async fn performance_policy_status(state: State<'_, AppState>) -> Result<perform
             let a = s.accounts.iter().find(|a| a.browser_tracker_id == k.btid)?;
             let p = snap.iter().find(|p| p.pid == k.pid)?;
             let kini = performa::ProsesKini { pid: p.pid, mulai: p.mulai, ws_mb: p.working_set as f64 / 1_048_576.0, prioritas: p.prioritas };
-            Some(performa::status_klien(a, s.grafis_ringan, catatan.get(&k.btid), kini))
+            Some(performa::status_klien(a, s.grafis_ringan, catatan.get(&k.btid), kini, || {
+                let r = kendali::batas_ws_keras_mb(p.pid, p.mulai).ok();
+                if let Some(v) = r {
+                    performa::catat_batas_windows(p.pid, p.mulai, v, pantau::kini());
+                }
+                r
+            }))
         })
         .collect();
     Ok(performa::StatusPerforma { sistem, klien: hasil, kapasitas, diukur_pada: pantau::kini() })
@@ -3667,6 +3833,7 @@ fn jalankan_pantau(k: &Konteks<'_>, sampai: Option<std::time::Instant>) {
                 };
                 if !aktif {
                     k.pelacak.catat(format!("{} {}. Auto-rejoin is off for this account.", r.alias, r.masalah.teks()), "salah");
+                    k.pelacak.ikuti_lagi(&r);
                     continue;
                 }
                 let (boleh, n) = k.pelacak.boleh_rejoin(&r.akun_id);
@@ -5221,6 +5388,7 @@ fn main() {
             pembaruan::pasang_update,
             pembaruan::status_update,
             pembaruan::buka_repo,
+            jurnal::catat_jurnal,
             status_unduh_roblox,
             batal_unduh_roblox,
             luncurkan,

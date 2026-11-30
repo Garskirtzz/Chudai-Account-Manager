@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.14.9 — 1 Dec 2026
+
+- **Monitor names a RAM limit raised by another program.** When another program on your PC raises a client's RAM limit above your resource saver setting, Monitor now shows **Raised by another program** and the limit Windows reports (for example 1280 MB), instead of "Over the RAM limit". CAM doesn't change it back. If a tool you run alongside Roblox has its own memory or trim feature, close that tool fully and clear its features to get your setting back.
+- **Copy diagnostics shows each client's RAM limit in full.** For every client with a RAM limit: your setting, the memory used at that moment and the limit Windows reports, plus each change of that limit while CAM watched it. The frame-rate section now shows the value CAM last wrote (it always showed "-").
+- **Diagnostics hide secrets more reliably.** Codes and sign-in values stay hidden however they are written: with unusual or invisible spaces, HTML entities, percent or backslash escapes, split across lines, or inside an Authorization header of any kind (including the line after it). The report keeps every line of the original, so no unrelated line disappears, and text after a Windows user folder is no longer swallowed.
+- Copy diagnostics is faster and uses less memory on large reports.
+
+## 0.14.8 — 27 Nov 2026
+
+- **Monitor follows a client that reconnects.** With auto-rejoin off, a client that disconnected or stopped responding was dropped and showed **Not tracked**, even after you pressed Reconnect in Roblox and were back in the game. It now stays followed and shows as in game again.
+- **RAM saver in Monitor tells you why.** Monitor now reads the RAM limit Windows actually has for each client instead of guessing. When the limit is in place but Windows keeps more in RAM (memory it can't trim, often the graphics driver's), the client shows **Over the RAM limit** instead of "Not fully applied".
+- **Copy diagnostics covers the last 30 days.** CAM keeps a journal of its own errors for 45 days, and the report sums up the last 30 days (the same message once, with how many times and when), so a problem from weeks ago still shows. It also describes each client (tracker, window, RAM limit), Anti-AFK, launching, Roblox's frame-rate setting, updates, recent history and the CAM window you were on.
+- **Diagnostics share nothing private.** Server and session codes, tickets, Job IDs, sign-in tokens, your Windows user name and your account names are masked in every part of the report, however they are written; error codes, versions and paths stay readable. A Roblox log dated in the future (a PC clock that was wrong once) is no longer taken as the newest.
+
 ## 0.14.7 — 27 Nov 2026
 
 - **Updates that get stuck now end.** A download that receives no data for 2 minutes is stopped and reported, so you can try again (it used to say "Downloading…" for ever). A slow download that keeps receiving data is never cut off, and the install itself is never stopped. Changing the PC's clock doesn't affect this.

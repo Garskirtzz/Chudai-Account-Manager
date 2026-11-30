@@ -141,6 +141,7 @@ export function beriTahu(pesan: unknown, jenis: JenisLog = 'info') {
     log: [...s.log.slice(-199), { id: nomorLog, jam, pesan: bersih, jenis }],
     galatBaru: jenis === 'salah' ? { n: s.galatBaru.n + 1, pesan: bersih, jam } : s.galatBaru,
   }))
+  if (jenis === 'salah') void api.catatJurnal(bersih).catch(() => undefined)
 }
 
 export const bersihkanLog = () => set({ log: [], galatBaru: { n: 0, pesan: '', jam: '' } })

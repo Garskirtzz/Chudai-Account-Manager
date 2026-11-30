@@ -102,6 +102,8 @@ pub enum StatusKolom {
     Terpasang,
     Gagal,
     Hilang,
+    Terkunci,
+    Dinaikkan,
     TidakBerlaku,
     TidakDiketahui,
 }
@@ -129,7 +131,7 @@ fn proses_sama(c: &CatatanKebijakan, k: ProsesKini) -> bool {
     c.pid == k.pid && c.mulai == k.mulai
 }
 
-pub fn status_ws(diminta: Option<u32>, c: Option<&CatatanKebijakan>, k: ProsesKini) -> StatusKolom {
+pub fn status_ws(diminta: Option<u32>, c: Option<&CatatanKebijakan>, k: ProsesKini, keras: impl FnOnce() -> Option<Option<u64>>) -> StatusKolom {
     let Some(mb) = diminta else { return StatusKolom::TidakBerlaku };
     let Some(c) = c else { return StatusKolom::TidakDiketahui };
     if !proses_sama(c, k) {
@@ -142,7 +144,11 @@ pub fn status_ws(diminta: Option<u32>, c: Option<&CatatanKebijakan>, k: ProsesKi
         return StatusKolom::Gagal;
     }
     if k.ws_mb > mb as f64 * 1.1 + 32.0 {
-        return StatusKolom::Hilang;
+        return match keras() {
+            Some(Some(windows)) if windows > u64::from(mb) => StatusKolom::Dinaikkan,
+            Some(Some(_)) => StatusKolom::Terkunci,
+            _ => StatusKolom::Hilang,
+        };
     }
     StatusKolom::Terpasang
 }
@@ -168,6 +174,7 @@ pub struct StatusKlien {
     pub prioritas: StatusKolom,
     pub fps: StatusKolom,
     pub ws_aktual_mb: f64,
+    pub batas_windows_mb: Option<u64>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -178,13 +185,20 @@ pub struct StatusPerforma {
     pub diukur_pada: i64,
 }
 
-pub fn status_klien(a: &Account, grafis_ringan: bool, c: Option<&CatatanKebijakan>, k: ProsesKini) -> StatusKlien {
+pub fn status_klien(a: &Account, grafis_ringan: bool, c: Option<&CatatanKebijakan>, k: ProsesKini, keras: impl FnOnce() -> Option<Option<u64>>) -> StatusKlien {
     let diminta = kebijakan_akun(a, grafis_ringan);
+    let mut terbaca = None;
+    let ws = status_ws(diminta.ws_mb.nilai, c, k, || {
+        let r = keras();
+        terbaca = r.flatten();
+        r
+    });
     StatusKlien {
         akun_id: a.id.clone(),
         pid: k.pid,
         mulai_proses: k.mulai,
-        ws: status_ws(diminta.ws_mb.nilai, c, k),
+        ws,
+        batas_windows_mb: terbaca,
         prioritas: status_prioritas(diminta.prioritas_rendah.nilai, c, k),
         fps: if diminta.fps.nilai.is_some() { StatusKolom::Diminta } else { StatusKolom::TidakBerlaku },
         ws_aktual_mb: k.ws_mb,
@@ -208,6 +222,38 @@ pub fn catatan_salinan() -> HashMap<u64, CatatanKebijakan> {
 pub fn catatan_hidup(btid_hidup: &[u64]) -> HashMap<u64, CatatanKebijakan> {
     let mut m = catatan().lock().unwrap_or_else(|e| e.into_inner());
     m.retain(|b, _| btid_hidup.contains(b));
+    riwayat().lock().unwrap_or_else(|e| e.into_inner()).retain(|&(pid, mulai), _| m.values().any(|c| c.pid == pid && c.mulai == mulai));
     m.clone()
+}
+
+pub type BacaanBatas = (i64, Option<u64>);
+
+const RIWAYAT_MAKS: usize = 8;
+
+fn riwayat() -> &'static Mutex<HashMap<(u32, u64), Vec<BacaanBatas>>> {
+    static R: std::sync::OnceLock<Mutex<HashMap<(u32, u64), Vec<BacaanBatas>>>> = std::sync::OnceLock::new();
+    R.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+pub fn catat_batas_windows(pid: u32, mulai: u64, nilai: Option<u64>, kini: i64) {
+    let dikenal = catatan().lock().unwrap_or_else(|e| e.into_inner()).values().any(|c| c.pid == pid && c.mulai == mulai && c.ws_mb.is_some());
+    if !dikenal {
+        return;
+    }
+    tambah_bacaan(riwayat().lock().unwrap_or_else(|e| e.into_inner()).entry((pid, mulai)).or_default(), (kini, nilai));
+}
+
+fn tambah_bacaan(v: &mut Vec<BacaanBatas>, b: BacaanBatas) {
+    if v.last().is_some_and(|x| x.1 == b.1) {
+        return;
+    }
+    if v.len() >= RIWAYAT_MAKS {
+        v.remove(1);
+    }
+    v.push(b);
+}
+
+pub fn riwayat_batas(pid: u32, mulai: u64) -> Vec<BacaanBatas> {
+    riwayat().lock().unwrap_or_else(|e| e.into_inner()).get(&(pid, mulai)).cloned().unwrap_or_default()
 }
 

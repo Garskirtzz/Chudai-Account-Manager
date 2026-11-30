@@ -438,7 +438,7 @@ export interface KlienAkun {
   alias: string
 }
 
-export type StatusKolom = 'diminta' | 'terpasang' | 'gagal' | 'hilang' | 'tidak_berlaku' | 'tidak_diketahui'
+export type StatusKolom = 'diminta' | 'terpasang' | 'gagal' | 'hilang' | 'terkunci' | 'dinaikkan' | 'tidak_berlaku' | 'tidak_diketahui'
 export type SumberKebijakan = 'akun' | 'game' | 'folder' | 'global' | 'bawaan'
 export interface KebijakanEfektif {
   profil: 'normal' | 'balanced_afk' | 'deep_afk' | 'custom'
@@ -457,6 +457,7 @@ export interface StatusKlienKebijakan {
   prioritas: StatusKolom
   fps: StatusKolom
   ws_aktual_mb: number
+  batas_windows_mb: number | null
 }
 export interface Muat {
   per_klien_mb: number

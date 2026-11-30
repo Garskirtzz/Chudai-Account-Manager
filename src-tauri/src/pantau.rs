@@ -288,6 +288,21 @@ struct Klien {
     selesai: bool,
     masuk_at: Option<i64>,
     afk_at: Option<i64>,
+    dilaporkan: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct RincianDiag {
+    pub akun_id: String,
+    pub pid: Option<u32>,
+    pub sejak: i64,
+    pub masuk_at: Option<i64>,
+    pub putus_at: Option<i64>,
+    pub teleport: bool,
+    pub hang: u32,
+    pub dilaporkan: bool,
+    pub log_ada: bool,
+    pub afk_at: Option<i64>,
 }
 
 #[derive(Clone, Debug)]
@@ -434,6 +449,7 @@ impl Pelacak {
             selesai: false,
             masuk_at: None,
             afk_at: None,
+            dilaporkan: false,
         });
     }
 
@@ -539,6 +555,7 @@ impl Pelacak {
                 selesai: false,
                 masuk_at: None,
                 afk_at: None,
+                dilaporkan: false,
             });
             n += 1;
         }
@@ -564,6 +581,25 @@ impl Pelacak {
     pub fn catat_rejoin(&self, akun_id: &str) {
         kunci(&self.riwayat).entry(akun_id.to_string()).or_default().push_back(kini());
         *kunci(&self.rejoin_total).entry(akun_id.to_string()).or_default() += 1;
+    }
+
+    pub fn rincian_diagnosa(&self) -> Vec<RincianDiag> {
+        kunci(&self.klien)
+            .iter()
+            .filter(|x| !x.selesai)
+            .map(|x| RincianDiag {
+                akun_id: x.akun_id.clone(),
+                pid: x.pid,
+                sejak: x.sejak,
+                masuk_at: x.masuk_at,
+                putus_at: x.putus_at,
+                teleport: x.fakta.teleport,
+                hang: x.hang,
+                dilaporkan: x.dilaporkan,
+                log_ada: x.log.is_some(),
+                afk_at: x.afk_at,
+            })
+            .collect()
     }
 
     pub fn status_monitor(&self) -> Vec<StatusMonitor> {
@@ -628,12 +664,42 @@ impl Pelacak {
             selesai: false,
             masuk_at: None,
             afk_at: None,
+            dilaporkan: false,
         });
         Some(match r.masalah {
             Masalah::Putus(_) => "it reconnected by itself",
             Masalah::Macet => "it is responding again",
             _ => "it is running again",
         })
+    }
+
+    pub fn ikuti_lagi(&self, r: &Rejoin) -> bool {
+        let Some(pid) = r.pid_lama else { return false };
+        let mut k = kunci(&self.klien);
+        if k.iter().any(|x| !x.selesai && (x.akun_id == r.akun_id && x.sejak > r.sejak || x.pid == Some(pid))) {
+            return false;
+        }
+        k.push(Klien {
+            akun_id: r.akun_id.clone(),
+            alias: r.alias.clone(),
+            uid: r.uid,
+            btid: r.btid,
+            tujuan: r.tujuan.clone(),
+            sejak: r.sejak,
+            pid: Some(pid),
+            log: r.log.clone(),
+            offset: r.offset,
+            fakta: r.fakta.clone(),
+            hilang_at: None,
+            putus_at: None,
+            teleport_at: None,
+            hang: 0,
+            selesai: false,
+            masuk_at: None,
+            afk_at: None,
+            dilaporkan: true,
+        });
+        true
     }
 
     pub fn periksa(&self, proses: &[(u32, u64)], macet: &[u32], dir_log: Option<&Path>) -> Vec<Rejoin> {
@@ -675,6 +741,9 @@ impl Pelacak {
                 Some(p) if x.hilang_at.is_none() && macet.contains(&p) => x.hang.saturating_add(1),
                 _ => 0,
             };
+            if x.dilaporkan && x.hilang_at.is_none() && x.fakta.di_game && !x.fakta.putus && x.hang == 0 {
+                x.dilaporkan = false;
+            }
             let hilang = x.hilang_at.map_or(0, |h| (t - h).max(1));
             let m = masalah(
                 &x.fakta,
@@ -691,6 +760,12 @@ impl Pelacak {
                 continue;
             }
             let Some(m) = m else { continue };
+            if x.dilaporkan {
+                if hilang >= batas {
+                    x.selesai = true;
+                }
+                continue;
+            }
             x.selesai = true;
             hasil.push(Rejoin {
                 akun_id: x.akun_id.clone(),

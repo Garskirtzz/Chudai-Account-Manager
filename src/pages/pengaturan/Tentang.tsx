@@ -12,6 +12,7 @@ import { JudulDialog } from '@/components/dialog/kecil'
 import { Logo } from '@/components/shared/Logo'
 import { Bagian, Baris, Isi, Status } from './bagian'
 import './tentang.css'
+import { ringkasanUi } from '@/lib/diagnosaUi'
 import panduan from '../../../docs/USER_GUIDE.md?raw'
 import changelog from '../../../CHANGELOG.md?raw'
 
@@ -76,7 +77,7 @@ export function Tentang() {
   const salinDiagnosa = async () => {
     setDiag('memuat')
     try {
-      const teks = await api.diagnosa()
+      const teks = await api.diagnosa(ringkasanUi())
       setDiag({ ok: true, teks: `Copied ${teks.split('\n').length} lines. Paste them into your bug report.` })
       beriTahu('Diagnostics copied to the clipboard.', 'benar')
     } catch (e) {
@@ -87,7 +88,7 @@ export function Tentang() {
   const simpanDiagnosa = async () => {
     setDiag('memuat')
     try {
-      const jalur = await api.simpanDiagnosa()
+      const jalur = await api.simpanDiagnosa(ringkasanUi())
       setDiag({ ok: true, teks: `Saved to ${jalur}` })
       beriTahu('Diagnostics saved.', 'benar')
     } catch (e) {

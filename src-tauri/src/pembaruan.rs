@@ -147,6 +147,25 @@ pub fn pasang_update(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+pub fn ringkas_diagnosa() -> String {
+    let k = status_update();
+    let mb = |b: u64| b / 1_048_576;
+    let mut t = match k.tahap {
+        "diam" => "no update installed this session".to_string(),
+        "mengunduh" => "downloading".to_string(),
+        "memasang" => "installing".to_string(),
+        "galat" => "last install failed".to_string(),
+        lain => lain.to_string(),
+    };
+    if k.total > 0 {
+        t.push_str(&format!(" ({} of {} MB)", mb(k.diunduh), mb(k.total)));
+    }
+    if !k.pesan.is_empty() {
+        t.push_str(&format!(": {}", crate::saring::samarkan_kode(&k.pesan)));
+    }
+    t
+}
+
 #[tauri::command]
 pub fn status_update() -> Kemajuan {
     KEMAJUAN.lock().map(|k| k.clone()).unwrap_or(Kemajuan { tahap: "diam", diunduh: 0, total: 0, pesan: String::new() })
