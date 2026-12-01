@@ -75,11 +75,74 @@ pub fn label_integritas(icacls: &str) -> String {
     }
 }
 
+static NAMA_DIHAPUS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+pub fn ingat_dihapus(akun: &[crate::store::Account]) {
+    let mut v = NAMA_DIHAPUS.lock().unwrap_or_else(|e| e.into_inner());
+    for n in akun.iter().flat_map(|a| [&a.username, &a.display_name, &a.alias]) {
+        if n.trim().chars().count() >= 2 && !v.contains(n) {
+            v.push(n.clone());
+        }
+    }
+}
+
 pub fn nama_akun(akun: &[crate::store::Account]) -> Vec<String> {
-    akun.iter()
+    let mut v: Vec<String> = akun
+        .iter()
         .flat_map(|a| [a.username.clone(), a.display_name.clone(), a.alias.clone()])
         .filter(|n| n.trim().chars().count() >= 2)
-        .collect()
+        .collect();
+    v.extend(NAMA_DIHAPUS.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned());
+    v
+}
+
+fn huruf_username(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
+}
+
+pub fn samarkan_pemain(teks: &str) -> String {
+    const SEBELUM: [&str; 4] = ["Following ", "Mengikuti ", "No Roblox user named ", "Tidak ada pengguna Roblox bernama "];
+    const SESUDAH: [&str; 2] = [" is not in a game right now", " tidak sedang bermain"];
+    let cocok = |nama: &str| (3..=20).contains(&nama.len()) && nama.chars().all(huruf_username) && !nama.chars().all(|c| c.is_ascii_digit());
+    let mut rentang: Vec<(usize, usize)> = Vec::new();
+    for p in SEBELUM {
+        let mut k = 0;
+        while let Some(i) = teks[k..].find(p) {
+            let a = k + i + p.len();
+            let z = a + teks[a..].find(|c: char| !huruf_username(c)).unwrap_or(teks.len() - a);
+            let sisa = &teks[z..];
+            let akhir = sisa.is_empty() || [".", ",", ")", "\n", "\r", " into ", " ke ", " —", " -"].iter().any(|x| sisa.starts_with(x));
+            if akhir && cocok(&teks[a..z]) {
+                rentang.push((a, z));
+            }
+            k = a;
+        }
+    }
+    for p in SESUDAH {
+        let mut k = 0;
+        while let Some(i) = teks[k..].find(p) {
+            let z = k + i;
+            let a = teks[..z].char_indices().rev().find(|(_, c)| !huruf_username(*c)).map_or(0, |(x, c)| x + c.len_utf8());
+            if cocok(&teks[a..z]) {
+                rentang.push((a, z));
+            }
+            k = z + p.len();
+        }
+    }
+    rentang.sort_unstable();
+    rentang.dedup();
+    let mut hasil = String::with_capacity(teks.len());
+    let mut k = 0;
+    for (a, z) in rentang {
+        if a < k {
+            continue;
+        }
+        hasil.push_str(&teks[k..a]);
+        hasil.push_str("<player>");
+        k = z;
+    }
+    hasil.push_str(&teks[k..]);
+    hasil
 }
 
 pub fn samarkan_nama(teks: &str, nama: &[String]) -> String {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.15.0 — 2 Dec 2026
+
+- **The sign-in window behaves more like a normal browser.** It now keeps its own browser data between sign-ins instead of starting from a blank private window every time, so Roblox sees a browser it already knows. This should help Roblox's human check (Press & Hold) and sign-in by email code, Quick Sign-In or password, which could fail in the private window. The sign-in cookie and any Google or Apple session are still removed from that window before Roblox loads and again before it closes; if CAM or the PC stops while it is open, its browser data is deleted the next time CAM starts.
+- **The sign-in window no longer hangs after you sign in.** A short network hiccup or a busy Roblox while CAM checks the new sign-in used to leave the window open until it timed out. CAM now checks again a few seconds later. An account that Roblox has banned or locked closes the window with a clear message, also when you paste its cookie.
+- **Software rendering for the sign-in window is gone.** Drawing the page without the graphics card made Roblox's human check harder. If the last sign-in window did not close normally, Add Account now suggests signing in with your usual browser and pasting the cookie instead.
+- **Diagnostics hide more names.** Accounts you deleted in this session and the players you follow are no longer shown by name in Copy diagnostics.
+
 ## 0.14.10 — 1 Dec 2026
 
 - **Accounts are named after their Roblox display name.** A new account's name is now its Roblox display name instead of its username. Accounts that still carry the old default name follow along when their data is refreshed; names you chose yourself are kept. Rename now accepts an empty name, which goes back to the display name.

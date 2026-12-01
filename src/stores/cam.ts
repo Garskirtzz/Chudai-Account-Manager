@@ -738,10 +738,10 @@ export async function tambahAkun(cookie: string, alias: string, folderId: string
   }
 }
 
-export async function loginBrowser(alias: string, folderId: string | null, tanpaGpu: boolean) {
+export async function loginBrowser(alias: string, folderId: string | null) {
   beriTahu('Waiting for the Roblox login window…')
   try {
-    const pesan = await api.loginBrowser(alias, folderId, tanpaGpu)
+    const pesan = await api.loginBrowser(alias, folderId)
     beriTahu(pesan, 'benar')
     await muat()
     return true

@@ -189,7 +189,11 @@ async fn simpan_cookie(
         return Err("Cookie is empty.".into());
     }
 
-    let info = roblox::user_info(&cookie).await?;
+    let info = match roblox::user_info_cek(&cookie).await {
+        Ok(i) => i,
+        Err((roblox::Cek::Dibatasi, _)) => return Err(login::PESAN_DIBATASI.into()),
+        Err((_, e)) => return Err(e),
+    };
 
     {
         let mut s = store.lock().unwrap_or_else(|e| e.into_inner());
@@ -299,85 +303,69 @@ fn letak_tengah(area: (i32, i32, i32, i32), ingin: (i32, i32), bingkai: (i32, i3
 }
 
 #[tauri::command]
-async fn login_browser(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-    alias: String,
-    folder_id: Option<String>,
-    tanpa_gpu: Option<bool>,
-) -> Result<String, String> {
-    if let Some(w) = app.get_webview_window(LABEL_LOGIN) {
-        let _ = w.set_focus();
-        return Err("A Roblox login window is already open.".into());
-    }
-    let tanpa_gpu = tanpa_gpu.unwrap_or(false) || login::terputus_sebelumnya();
-    let profil = login::mulai();
-    struct Beres(Option<std::path::PathBuf>);
-    impl Drop for Beres {
-        fn drop(&mut self) {
-            if let Some(p) = self.0.take() {
-                login::selesai(p);
-            }
+async fn login_browser(app: tauri::AppHandle, state: State<'_, AppState>, alias: String, folder_id: Option<String>) -> Result<String, String> {
+    let Some(_slot) = login::Slot::ambil() else {
+        if let Some(w) = app.get_webview_window(LABEL_LOGIN).filter(|w| w.is_visible().unwrap_or(false)) {
+            let _ = w.unminimize();
+            let _ = w.set_focus();
         }
+        return Err("A Roblox login window is already open.".into());
+    };
+    let profil = login::profil_login();
+    let p = profil.clone();
+    if !tauri::async_runtime::spawn_blocking(move || login::siapkan_profil_bersih(&p)).await.unwrap_or(false) {
+        return Err(login::PESAN_PROFIL_TERTAHAN.into());
     }
-    let _beres = Beres(Some(profil.clone()));
-    let url: tauri::Url = "https://www.roblox.com/login".parse().map_err(|_| "bad login URL")?;
-    let jendela = tauri::WebviewWindowBuilder::new(&app, LABEL_LOGIN, tauri::WebviewUrl::External(url))
-        .title(judul_login(tanpa_gpu))
+    login::tandai_terbuka(&profil)?;
+    let kosong: tauri::Url = "about:blank".parse().map_err(|_| "bad URL")?;
+    let jendela = match tauri::WebviewWindowBuilder::new(&app, LABEL_LOGIN, tauri::WebviewUrl::External(kosong))
+        .title(judul_login())
         .inner_size(480.0, 760.0)
         .visible(false)
-        .incognito(true)
+        .incognito(false)
         .data_directory(profil.clone())
-        .additional_browser_args(&login::argumen(tanpa_gpu))
+        .additional_browser_args(login::ARG_BROWSER)
         .on_navigation(pengaman::izin_login)
         .devtools(false)
         .build()
-        .map_err(|e| format!("could not open the login window: {e}"))?;
-    tengahkan_jendela(&app, &jendela, 480.0, 760.0);
-    if let Err(e) = pengaman::keraskan_jendela(&jendela, pengaman::Jenis::Login, Some(profil.clone())).await {
-        let _ = jendela.destroy();
-        return Err(e);
-    }
-    let _ = jendela.show();
-    let _ = jendela.set_focus();
-
-    let mulai = std::time::Instant::now();
-    let mut sudah_diuji = String::new();
-    let cookie = loop {
-        tokio::time::sleep(std::time::Duration::from_millis(1000)).await;
-        if app.get_webview_window(LABEL_LOGIN).is_none() {
-            return Err("The login window was closed before signing in.".into());
-        }
-        if mulai.elapsed() > std::time::Duration::from_secs(15 * 60) {
-            let _ = jendela.destroy();
-            return Err("Timed out waiting for the Roblox login (15 minutes).".into());
-        }
-        let w = jendela.clone();
-        let daftar = tauri::async_runtime::spawn_blocking(move || w.cookies())
-            .await
-            .ok()
-            .and_then(|r| r.ok())
-            .unwrap_or_default();
-        let Some(nilai) = daftar
-            .iter()
-            .find(|c| {
-                c.name() == ".ROBLOSECURITY"
-                    && !c.value().is_empty()
-                    && c.domain().is_some_and(|d| d == "roblox.com" || d.ends_with(".roblox.com"))
-            })
-            .map(|c| c.value().to_string())
-        else {
-            continue;
-        };
-        if nilai == sudah_diuji {
-            continue;
-        }
-        sudah_diuji = nilai.clone();
-        if roblox::user_info(&nilai).await.is_ok() {
-            break nilai;
+    {
+        Ok(w) => w,
+        Err(e) => {
+            let p = profil.clone();
+            let _ = tauri::async_runtime::spawn_blocking(move || login::hapus_profil_tunggu(&p)).await;
+            return Err(format!("could not open the login window: {e}"));
         }
     };
-    let _ = jendela.destroy();
+    jendela.on_window_event({
+        let w = jendela.clone();
+        move |e| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+                api.prevent_close();
+                let _ = w.hide();
+                login::batalkan();
+            }
+        }
+    });
+    tengahkan_jendela(&app, &jendela, 480.0, 760.0);
+    let mut pid = None;
+    let mut siap = false;
+    let hasil = async {
+        let (p, r) = pengaman::siapkan_login_jendela(&jendela, profil.clone()).await;
+        pid = p;
+        r?;
+        siap = true;
+        if !pengaman::bersihkan_cookie_login_async(&jendela, true).await {
+            return Err("The sign-in window's old sign-in data could not be removed, so it was closed to keep accounts apart. Try again.".to_string());
+        }
+        let _ = jendela.show();
+        let _ = jendela.set_focus();
+        let url: tauri::Url = "https://www.roblox.com/login".parse().map_err(|_| "bad login URL".to_string())?;
+        jendela.navigate(url).map_err(|e| format!("could not open the Roblox login page: {e}"))?;
+        tunggu_cookie_login(&app, &jendela).await
+    }
+    .await;
+    akhiri_login(&app, &jendela, &profil, pid, siap).await;
+    let cookie = hasil?;
 
     let (view, diperbarui) = simpan_cookie(&state.store, cookie, alias, true).await?;
     let view = if diperbarui { view } else { masukkan_folder(&state.store, view, folder_id)? };
@@ -386,6 +374,98 @@ async fn login_browser(
     } else {
         format!("{} added from the Roblox login.", view.alias)
     })
+}
+
+async fn tunggu_cookie_login(app: &tauri::AppHandle, jendela: &tauri::WebviewWindow) -> Result<String, String> {
+    let mulai = std::time::Instant::now();
+    let mut terkunci = String::new();
+    let mut ulang: Option<(String, std::time::Instant, u32)> = None;
+    loop {
+        tokio::time::sleep(std::time::Duration::from_millis(1000)).await;
+        if login::dibatalkan() || app.get_webview_window(LABEL_LOGIN).is_none() {
+            return Err("The login window was closed before signing in.".into());
+        }
+        if mulai.elapsed() > std::time::Duration::from_secs(15 * 60) {
+            return Err("Timed out waiting for the Roblox login (15 minutes).".into());
+        }
+        let w = jendela.clone();
+        let daftar = tauri::async_runtime::spawn_blocking(move || w.cookies()).await.ok().and_then(|r| r.ok()).unwrap_or_default();
+        let Some(nilai) = pilih_roblosecurity(daftar) else { continue };
+        if nilai == terkunci {
+            continue;
+        }
+        let ke = match &ulang {
+            Some((c, kapan, n)) if *c == nilai => {
+                if std::time::Instant::now() < *kapan {
+                    continue;
+                }
+                n + 1
+            }
+            _ => 1,
+        };
+        let hasil = roblox::user_info_cek(&nilai).await;
+        if login::dibatalkan() {
+            return Err("The login window was closed before signing in.".into());
+        }
+        let (kategori, pesan) = match hasil {
+            Ok(_) => return Ok(nilai),
+            Err(x) => x,
+        };
+        match login::langkah_uji(&Err(kategori), ke) {
+            login::Langkah::Terima => return Ok(nilai),
+            login::Langkah::Tutup(m) => {
+                store::catat_kejadian(&format!("Sign-in window: Roblox restricts this account ({pesan}); the window was closed."));
+                return Err(m);
+            }
+            login::Langkah::Kunci => {
+                store::catat_kejadian(&format!("Sign-in window: Roblox rejected the new sign-in ({kategori:?}: {pesan}); waiting for a new one."));
+                terkunci = nilai;
+                ulang = None;
+            }
+            login::Langkah::Ulang(detik) => {
+                if login::perlu_dicatat(ke) {
+                    store::catat_kejadian(&format!("Sign-in window: the account check failed ({kategori:?}: {pesan}), attempt {ke}; trying again in {detik} s."));
+                }
+                ulang = Some((nilai, std::time::Instant::now() + std::time::Duration::from_secs(detik), ke));
+            }
+        }
+    }
+}
+
+async fn akhiri_login(app: &tauri::AppHandle, jendela: &tauri::WebviewWindow, profil: &std::path::Path, pid: Option<u32>, siap: bool) {
+    let ada = || app.get_webview_window(LABEL_LOGIN).is_some();
+    if siap && ada() {
+        if let Ok(kosong) = "about:blank".parse::<tauri::Url>() {
+            let _ = jendela.navigate(kosong);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
+    let bersih = siap && ada() && pengaman::bersihkan_cookie_login_async(jendela, true).await;
+    let rencana = login::rencana_akhir(siap, bersih);
+    if rencana.lepas_tanda {
+        login::tandai_tertutup(profil);
+    }
+    let _ = jendela.destroy();
+    let profil = profil.to_path_buf();
+    let hapus = rencana.hapus_profil;
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        if let Some(pid) = pid {
+            if !login::tunggu_keluar(pid, 10_000) {
+                store::catat_kejadian("The sign-in window's browser was still running 10 s after it closed.");
+            }
+        }
+        if hapus {
+            if login::hapus_profil_tunggu(&profil) {
+                store::catat_kejadian("The sign-in window's cookies could not be removed, so its browser folder was deleted.");
+            } else {
+                store::catat_kejadian("The sign-in window's cookies could not be removed and its browser folder could not be deleted yet; it stays marked and is deleted before the next sign-in.");
+            }
+        }
+    })
+    .await;
+    if rencana.selesai_normal {
+        login::selesai_normal();
+    }
 }
 
 const AWALAN_SITUS: &str = "situs-";
@@ -447,7 +527,7 @@ async fn buka_situs_inti(app: tauri::AppHandle, id: String, halaman: Option<Stri
         .visible(false)
         .incognito(true)
         .data_directory(profil.clone())
-        .additional_browser_args(&login::argumen(false))
+        .additional_browser_args(login::ARG_BROWSER)
         .on_navigation(pengaman::izin_login)
         .devtools(false)
         .build()
@@ -1022,12 +1102,8 @@ fn set_discord_kehadiran(state: State<AppState>, aktif: bool) -> Result<StatusDi
     Ok(status_discord(&s))
 }
 
-fn judul_login(tanpa_gpu: bool) -> &'static str {
-    if tanpa_gpu {
-        bahasa::pilih("Log in to Roblox — Chudai Account Manager (software rendering)", "Masuk ke Roblox — Chudai Account Manager (rendering perangkat lunak)")
-    } else {
-        bahasa::pilih("Log in to Roblox — Chudai Account Manager", "Masuk ke Roblox — Chudai Account Manager")
-    }
+fn judul_login() -> &'static str {
+    bahasa::pilih("Log in to Roblox — Chudai Account Manager", "Masuk ke Roblox — Chudai Account Manager")
 }
 
 #[tauri::command]
@@ -1035,8 +1111,7 @@ fn atur_bahasa(app: tauri::AppHandle, kode: String) {
     if bahasa::atur(&kode) {
         baki::segarkan_paksa(&app);
         if let Some(w) = app.get_webview_window(LABEL_LOGIN) {
-            let lunak = w.title().is_ok_and(|t| t.contains("(software rendering)") || t.contains("(rendering perangkat lunak)"));
-            let _ = w.set_title(judul_login(lunak));
+            let _ = w.set_title(judul_login());
         }
     }
 }
@@ -1563,7 +1638,7 @@ async fn diagnosa_inti(store: &Mutex<Store>, pelacak: Option<&pantau::Pelacak>, 
         let s = store.lock().unwrap_or_else(|e| e.into_inner());
         diagnosa::nama_akun(&s.accounts)
     };
-    let teks = diagnosa::samarkan_nama(&teks, &nama_semua);
+    let teks = diagnosa::samarkan_pemain(&diagnosa::samarkan_nama(&teks, &nama_semua));
     let mesin = std::env::var("COMPUTERNAME").unwrap_or_default();
     let teks = if mesin.len() >= 2 { teks.replace(&mesin, "<pc>") } else { teks };
     store::samarkan_cookie(&saring::samarkan_kode_laporan(&teks))
@@ -1576,8 +1651,9 @@ fn login_terputus() -> bool {
 
 #[tauri::command]
 fn tutup_login_browser(app: tauri::AppHandle) {
+    login::batalkan();
     if let Some(w) = app.get_webview_window(LABEL_LOGIN) {
-        let _ = w.destroy();
+        let _ = w.hide();
     }
 }
 
@@ -1644,6 +1720,7 @@ fn hapus_lokal(state: &AppState, ids: &[String]) -> Result<Vec<String>, String> 
     let (hapus, uid_sisa) = {
         let mut s = state.store.lock().unwrap_or_else(|e| e.into_inner());
         let hapus = s.hapus_akun_lalu(ids, |st| st.save())?;
+        diagnosa::ingat_dihapus(&hapus);
         let uid_sisa: std::collections::HashSet<u64> = s.accounts.iter().map(|a| a.user_id).collect();
         (hapus, uid_sisa)
     };
@@ -5141,6 +5218,7 @@ fn main() {
                 });
             }
             login::sapu_situs();
+            login::sapu_awal();
             kecil::mulai_pengawas();
             let _ = std::thread::Builder::new().name("cam-kecil".into()).spawn(|| loop {
                 std::thread::sleep(std::time::Duration::from_secs(3));
@@ -5236,6 +5314,9 @@ fn main() {
                             if label.starts_with(AWALAN_SITUS) {
                                 let _ = w.close();
                             }
+                        }
+                        if h.get_webview_window(LABEL_LOGIN).is_some() {
+                            tutup_login_browser(h.clone());
                         }
                     }
                 });
@@ -5480,7 +5561,12 @@ fn main() {
             refresh_terjadwal,
             jadwal_refresh,
         ])
-        .run(tauri::generate_context!())
-        .expect("failed to start the application");
+        .build(tauri::generate_context!())
+        .expect("failed to start the application")
+        .run(|_, e| {
+            if let tauri::RunEvent::Exit = e {
+                login::sapu_kotor();
+            }
+        });
 }
 

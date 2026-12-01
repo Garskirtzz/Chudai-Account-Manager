@@ -16,7 +16,7 @@ export function samarkanRahasia(teks: unknown): string {
 export const api = {
   daftarAkun: () => invoke<T.Akun[]>('daftar_akun'),
   tambahAkun: (cookie: string, alias: string, folderId?: string | null) => invoke<T.Akun>('tambah_akun', { cookie, alias, folderId: folderId || null }),
-  loginBrowser: (alias: string, folderId: string | null, tanpaGpu: boolean) => invoke<string>('login_browser', { alias, folderId: folderId || null, tanpaGpu: !!tanpaGpu }),
+  loginBrowser: (alias: string, folderId: string | null) => invoke<string>('login_browser', { alias, folderId: folderId || null }),
   loginTerputus: () => invoke<boolean>('login_terputus'),
   diagnosa: (tambahan: string) => invoke<string>('diagnosa', { tambahan }),
   simpanDiagnosa: (tambahan: string) => invoke<string>('simpan_diagnosa', { tambahan }),

@@ -14,7 +14,7 @@ fn kini() -> i64 {
 }
 
 pub fn baris(detik: i64, jenis: &str, pesan: &str, nama: &[String]) -> String {
-    let aman = crate::diagnosa::samarkan_nama(&crate::saring::samarkan_kode(&crate::store::samarkan_cookie(pesan)), nama);
+    let aman = crate::diagnosa::samarkan_pemain(&crate::diagnosa::samarkan_nama(&crate::saring::samarkan_kode(&crate::store::samarkan_cookie(pesan)), nama));
     let bersih: String = aman.replace(['\n', '\r', '\t'], " ").chars().take(600).collect();
     format!("{detik}\t{jenis}\t{}\n", bersih.trim())
 }

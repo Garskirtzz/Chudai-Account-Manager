@@ -396,8 +396,8 @@ const KAMUS_LAMA = {
   "Accounts that already started keep running. Nothing is closed.": "Akun yang sudah mulai tetap berjalan. Tidak ada yang ditutup.",
 
   "Log in with browser": "Masuk lewat browser",
-  "Opens a private Roblox login window. The cookie is captured automatically and the window closes":
-    "Membuka jendela login Roblox privat. Cookie diambil otomatis dan jendela tertutup",
+  "Opens a Roblox login window. The cookie is captured automatically and the window closes":
+    "Membuka jendela login Roblox. Cookie diambil otomatis dan jendela tertutup",
   "without logging out": "tanpa logout",
   ", so the session stays valid. Also renews the cookie of an account that is already in the list.":
     ", jadi sesinya tetap berlaku. Juga memperbarui cookie akun yang sudah ada di daftar.",
@@ -406,10 +406,8 @@ const KAMUS_LAMA = {
   "Cancel login": "Batalkan login",
   "Sign in in the Roblox window. Do not press Log Out there — just finish signing in.":
     "Masuklah di jendela Roblox. Jangan tekan Log Out di sana — cukup selesaikan masuk.",
-  "Sign-in window: software rendering": "Jendela masuk: rendering perangkat lunak",
-  "draws the Roblox page without the graphics card. Use it if the PC freezes or restarts while signing in.":
-    "menggambar halaman Roblox tanpa kartu grafis. Pakai bila PC macet atau restart saat masuk.",
-  "The last sign-in did not finish, so software rendering is turned on.": "Masuk terakhir tidak selesai, jadi rendering perangkat lunak dinyalakan.",
+  "The last sign-in window did not close normally, so its browser data was deleted. If the PC froze or restarted while signing in, sign in to Roblox in your usual browser instead and paste the cookie below.":
+    "Jendela masuk terakhir tidak tertutup normal, jadi data browsernya dihapus. Bila PC macet atau restart saat masuk, masuklah ke Roblox di browser biasa lalu tempel cookie-nya di bawah.",
   "Or paste the cookie manually": "Atau tempel cookie secara manual",
   ".ROBLOSECURITY cookie": "Cookie .ROBLOSECURITY",
   "Cookie visible": "Cookie terlihat",

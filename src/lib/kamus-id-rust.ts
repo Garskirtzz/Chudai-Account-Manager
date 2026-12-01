@@ -51,6 +51,12 @@ function peringatanHemat(w) {
 }
 
 export const KAMUS_RUST = {
+  "The sign-in window's browser folder from an earlier sign-in is still in use and could not be deleted. Close CAM completely, open it again, and try again.":
+    "Folder browser jendela masuk dari login sebelumnya masih dipakai dan tidak bisa dihapus. Tutup CAM sepenuhnya, buka lagi, lalu coba lagi.",
+  "Roblox has restricted this account (a ban or a lock), so it can't be added. Check the account on roblox.com.":
+    "Roblox membatasi akun ini (ban atau kunci), jadi akun ini tidak bisa ditambahkan. Periksa akunnya di roblox.com.",
+  "The sign-in window's old sign-in data could not be removed, so it was closed to keep accounts apart. Try again.":
+    "Data masuk lama di jendela masuk tidak bisa dihapus, jadi jendelanya ditutup agar akun tetap terpisah. Coba lagi.",
   "The download stopped: no data arrived for 2 minutes. Check the connection and try again.":
     "Unduhan berhenti: tidak ada data masuk selama 2 menit. Periksa koneksi lalu coba lagi.",
   "The client stopped responding and was closed. The end of its log shows what it was doing.":
@@ -364,6 +370,8 @@ export const POLA_RUST = [
   [/^could not start the Roblox client \(error (.+)\)$/, "klien Roblox tidak bisa dimulai (galat $1)"],
   [/^could not start the Roblox client: (.+)$/, "klien Roblox tidak bisa dimulai: $1"],
   [/^could not open the login window: (.+)$/, "jendela login tidak bisa dibuka: $1"],
+  [/^could not open the Roblox login page: (.+)$/, "halaman login Roblox tidak bisa dibuka: $1"],
+  [/^Could not prepare the sign-in window's browser folder \((.+)\)\.$/, "Folder browser jendela masuk tidak bisa disiapkan ($1)."],
   [/^could not open the Roblox window: (.+)$/, "jendela Roblox tidak bisa dibuka: $1"],
   [/^couldn't read that file: (.+)$/, "berkas itu tidak bisa dibaca: $1"],
   [/^could not read the file: (.+)$/, "berkas tidak bisa dibaca: $1"],

@@ -1,19 +1,20 @@
 use tauri::Url;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2, ICoreWebView2Environment7, ICoreWebView2ProcessFailedEventArgs2, ICoreWebView2Settings3,
+    ICoreWebView2, ICoreWebView2CookieList, ICoreWebView2CookieManager, ICoreWebView2Environment7, ICoreWebView2ProcessFailedEventArgs2, ICoreWebView2Settings3,
     ICoreWebView2Settings4, ICoreWebView2_19, ICoreWebView2_2, COREWEBVIEW2_COOKIE_SAME_SITE_KIND_LAX,
     COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
     COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_REASON, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
 };
-use webview2_com::{NavigationStartingEventHandler, ProcessFailedEventHandler, WebResourceRequestedEventHandler};
-use windows_core::{Interface, HSTRING, PWSTR};
+use webview2_com::{GetCookiesCompletedHandler, NavigationStartingEventHandler, ProcessFailedEventHandler, WebResourceRequestedEventHandler};
+use windows_core::{Interface, HSTRING, PCWSTR, PWSTR};
 
-const VAR_WEBVIEW2: [&str; 5] = [
+const VAR_WEBVIEW2: [&str; 6] = [
     "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER",
     "WEBVIEW2_USER_DATA_FOLDER",
     "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
     "WEBVIEW2_RELEASE_CHANNELS",
     "WEBVIEW2_CHANNEL_SEARCH_KIND",
+    "WEBVIEW2_RELEASE_CHANNEL_PREFERENCE",
 ];
 
 pub fn bersihkan_env() -> Vec<&'static str> {
@@ -261,12 +262,92 @@ pub async fn siapkan_situs_jendela(
     terima.await.unwrap_or(Err("The window closed before it was ready.".into()))
 }
 
-pub async fn keraskan_jendela(w: &tauri::WebviewWindow, jenis: Jenis, profil: Option<std::path::PathBuf>) -> Result<(), String> {
+unsafe fn hapus_cookie_auth(wv: &ICoreWebView2) -> windows_core::Result<()> {
+    let mgr = wv.cast::<ICoreWebView2_2>()?.CookieManager()?;
+    mgr.DeleteCookiesWithDomainAndPath(&HSTRING::from(".ROBLOSECURITY"), &HSTRING::from(".roblox.com"), &HSTRING::from("/"))?;
+    mgr.DeleteCookies(&HSTRING::from(".ROBLOSECURITY"), &HSTRING::from("https://www.roblox.com/"))
+}
+
+unsafe fn buang_dari_daftar(mgr: &ICoreWebView2CookieManager, daftar: &ICoreWebView2CookieList, auth: bool) -> windows_core::Result<u32> {
+    let mut n = 0u32;
+    daftar.Count(&mut n)?;
+    let mut ditemukan = 0;
+    for i in 0..n {
+        let c = daftar.GetValueAtIndex(i)?;
+        let (mut nama, mut domain) = (PWSTR::null(), PWSTR::null());
+        c.Name(&mut nama)?;
+        c.Domain(&mut domain)?;
+        if crate::login::cookie_dibuang(&teks(nama), &teks(domain), auth) {
+            mgr.DeleteCookie(&c)?;
+            ditemukan += 1;
+        }
+    }
+    Ok(ditemukan)
+}
+
+fn putaran_cookie(w: &tauri::WebviewWindow, auth: bool) -> Option<u32> {
+    let (kirim, terima) = std::sync::mpsc::channel::<Option<u32>>();
+    let k2 = kirim.clone();
+    let r = w.with_webview(move |pv| {
+        let selesai = k2.clone();
+        let mulai = unsafe {
+            pv.controller().CoreWebView2().and_then(|wv| {
+                if auth {
+                    hapus_cookie_auth(&wv)?;
+                }
+                let mgr = wv.cast::<ICoreWebView2_2>()?.CookieManager()?;
+                let m = mgr.clone();
+                let penangan = GetCookiesCompletedHandler::create(Box::new(move |hr, daftar| {
+                    let n = match (hr, daftar) {
+                        (Ok(()), Some(d)) => buang_dari_daftar(&m, &d, auth).ok(),
+                        _ => None,
+                    };
+                    let _ = selesai.send(n);
+                    Ok(())
+                }));
+                mgr.GetCookies(PCWSTR::null(), &penangan)
+            })
+        };
+        if mulai.is_err() {
+            let _ = k2.send(None);
+        }
+    });
+    if r.is_err() {
+        let _ = kirim.send(None);
+    }
+    drop(kirim);
+    terima.recv_timeout(std::time::Duration::from_secs(5)).ok().flatten()
+}
+
+pub fn bersihkan_cookie_login(w: &tauri::WebviewWindow, auth: bool) -> bool {
+    for _ in 0..10 {
+        match putaran_cookie(w, auth) {
+            Some(0) => return true,
+            Some(_) => std::thread::sleep(std::time::Duration::from_millis(200)),
+            None => return false,
+        }
+    }
+    false
+}
+
+pub async fn bersihkan_cookie_login_async(w: &tauri::WebviewWindow, auth: bool) -> bool {
+    let w = w.clone();
+    tauri::async_runtime::spawn_blocking(move || bersihkan_cookie_login(&w, auth)).await.unwrap_or(false)
+}
+
+pub async fn siapkan_login_jendela(w: &tauri::WebviewWindow, profil: std::path::PathBuf) -> (Option<u32>, Result<(), String>) {
     let (kirim, terima) = tokio::sync::oneshot::channel();
-    w.with_webview(move |pv| {
-        let _ = kirim.send(keraskan(&pv, jenis, profil.as_deref()));
-    })
-    .map_err(|e| format!("WebView2 setup failed: {e}"))?;
-    terima.await.unwrap_or(Err("The window closed before it was ready.".into()))
+    let r = w.with_webview(move |pv| {
+        let mut pid = 0u32;
+        let _ = unsafe { pv.controller().CoreWebView2().and_then(|wv| wv.BrowserProcessId(&mut pid)) };
+        let r = keraskan(&pv, Jenis::Login, Some(&profil)).and_then(|_| {
+            unsafe { pv.controller().CoreWebView2().and_then(|wv| hapus_cookie_auth(&wv)) }.map_err(|e| format!("WebView2 setup failed: {e}"))
+        });
+        let _ = kirim.send((Some(pid).filter(|p| *p != 0), r));
+    });
+    if let Err(e) = r {
+        return (None, Err(format!("WebView2 setup failed: {e}")));
+    }
+    terima.await.unwrap_or((None, Err("The window closed before it was ready.".into())))
 }
 

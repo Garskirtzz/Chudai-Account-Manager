@@ -5,7 +5,6 @@ import { labelPreset } from '@/lib/folder'
 import { bukaDialog, loginBrowser, tambahAkun, tutupDialog, useCam } from '@/stores/cam'
 import { Button } from '@/components/ui/Button'
 import { Select } from '@/components/ui/Select'
-import { Checkbox } from '@/components/ui/Controls'
 import { Dialog, DialogBody, DialogContent, DialogFooter } from '@/components/ui/Dialog'
 import { JudulDialog, kelasInput } from './kecil'
 
@@ -18,20 +17,19 @@ export function DialogTambah() {
   const [lihat, setLihat] = useState(false)
   const [sibuk, setSibuk] = useState(false)
   const [menunggu, setMenunggu] = useState(false)
-  const [tanpaGpu, setTanpaGpu] = useState(false)
   const [terputus, setTerputus] = useState(false)
   const kunci = sibuk || menunggu
 
   useEffect(() => {
     let hidup = true
-    api.loginTerputus().then((t) => { if (hidup) { setTerputus(!!t); if (t) setTanpaGpu(true) } }, () => undefined)
+    api.loginTerputus().then((t) => { if (hidup) setTerputus(!!t) }, () => undefined)
     return () => { hidup = false }
   }, [])
 
   const tutup = () => { if (!kunci) tutupDialog() }
   const login = async () => {
     setMenunggu(true)
-    const ok = await loginBrowser(alias, folderId || null, tanpaGpu)
+    const ok = await loginBrowser(alias, folderId || null)
     setMenunggu(false)
     if (ok) tutupDialog()
   }
@@ -63,7 +61,7 @@ export function DialogTambah() {
           <section className="rounded-lg border border-line bg-app/40 p-3.5" aria-label="Log in with browser">
             <p className="text-sm font-semibold text-content-primary">Log in with browser <span className="font-normal text-content-muted">(recommended)</span></p>
             <p className="mb-3 mt-1 text-sm leading-relaxed text-content-muted">
-              Opens a private Roblox login window. The cookie is captured automatically and the window closes <span className="text-content-primary">without logging out</span>, so the session stays valid. Also renews the cookie of an account that is already in the list.
+              Opens a Roblox login window. The cookie is captured automatically and the window closes <span className="text-content-primary">without logging out</span>, so the session stays valid. Also renews the cookie of an account that is already in the list.
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="primary" size="md" onClick={() => void login()} disabled={kunci}>
@@ -72,12 +70,8 @@ export function DialogTambah() {
               {menunggu ? <Button variant="ghost" size="md" onClick={() => void api.tutupLoginBrowser().catch(() => undefined)}>Cancel login</Button> : null}
             </div>
             {menunggu ? <p role="status" className="mt-2 text-sm text-content-muted">Sign in in the Roblox window. Do not press Log Out there — just finish signing in.</p> : null}
-            <label className="mt-3 flex cursor-pointer items-start gap-2 text-sm leading-snug text-content-muted">
-              <Checkbox className="mt-0.5 h-5 w-5" checked={tanpaGpu} onCheckedChange={(v) => setTanpaGpu(v === true)} disabled={menunggu} aria-label="Sign-in window: software rendering" />
-              <span><span className="text-content-primary">Sign-in window: software rendering</span> — draws the Roblox page without the graphics card. Use it if the PC freezes or restarts while signing in.</span>
-            </label>
             {terputus ? (
-              <p role="status" className="mt-2 flex items-start gap-1.5 text-sm text-warning"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />The last sign-in did not finish, so software rendering is turned on.</p>
+              <p role="status" data-login-terputus className="mt-3 flex items-start gap-1.5 text-sm leading-snug text-warning"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />The last sign-in window did not close normally, so its browser data was deleted. If the PC froze or restarted while signing in, sign in to Roblox in your usual browser instead and paste the cookie below.</p>
             ) : null}
           </section>
 
