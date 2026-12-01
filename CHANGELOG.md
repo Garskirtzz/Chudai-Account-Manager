@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.10 — 1 Dec 2026
+
+- **Accounts are named after their Roblox display name.** A new account's name is now its Roblox display name instead of its username. Accounts that still carry the old default name follow along when their data is refreshed; names you chose yourself are kept. Rename now accepts an empty name, which goes back to the display name.
+- **Hide usernames hides more.** With Hide usernames on, the User ID, the display name and your own account names are masked everywhere: account details, Dashboard, Join a friend, the target picker, the delete animation and the roblox.com window title. Aliases stay visible.
+- **The target picker in Launch plan is never cut off.** It opens on the side with the most room and fits its height to the window, so the search box and the list stay visible at any window size.
+- **Sign-in and roblox.com windows open centred.** They appear in the middle of the screen CAM is on, sized to fit that screen, and only once they are ready.
+
 ## 0.14.9 — 1 Dec 2026
 
 - **Monitor names a RAM limit raised by another program.** When another program on your PC raises a client's RAM limit above your resource saver setting, Monitor now shows **Raised by another program** and the limit Windows reports (for example 1280 MB), instead of "Over the RAM limit". CAM doesn't change it back. If a tool you run alongside Roblox has its own memory or trim feature, close that tool fully and clear its features to get your setting back.

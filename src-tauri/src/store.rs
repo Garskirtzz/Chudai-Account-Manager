@@ -102,9 +102,27 @@ pub struct Account {
     pub target_sendiri: Option<TargetLuncur>,
 }
 
+pub fn alias_bawaan(username: &str, display_name: &str) -> String {
+    let d = display_name.trim();
+    if d.is_empty() { username.to_string() } else { d.to_string() }
+}
+
 impl Account {
     pub fn dikecualikan_afk(&self) -> bool {
         self.utama || self.kualitas_penuh
+    }
+
+    pub fn pasang_nama(&mut self, username: String, display_name: String) {
+        let bawaan = !self.alias.is_empty()
+            && (self.alias == self.username || (!self.display_name.is_empty() && self.alias == self.display_name));
+        if bawaan || self.alias.trim().is_empty() {
+            let baru = alias_bawaan(&username, &display_name);
+            if !baru.is_empty() {
+                self.alias = baru;
+            }
+        }
+        self.username = username;
+        self.display_name = display_name;
     }
 
     pub fn pasang_status(&mut self, banned: Option<bool>, email: Option<bool>, dua: Option<Vec<String>>) {

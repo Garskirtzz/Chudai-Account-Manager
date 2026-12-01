@@ -203,8 +203,7 @@ async fn simpan_cookie(
             }
             lama.cookie_enc = store::encrypt(&cookie)?;
             lama.last_error = String::new();
-            lama.username = info.username.clone();
-            lama.display_name = info.display_name.clone();
+            lama.pasang_nama(info.username.clone(), info.display_name.clone());
             lama.premium = info.premium;
             lama.plus = info.plus;
             lama.pasang_status(info.banned, info.email_ok, info.dua_langkah.clone());
@@ -219,7 +218,7 @@ async fn simpan_cookie(
     let akun = Account {
         id: uuid::Uuid::new_v4().to_string(),
         alias: if alias.trim().is_empty() {
-            info.username.clone()
+            store::alias_bawaan(&info.username, &info.display_name)
         } else {
             alias.trim().to_string()
         },
@@ -266,6 +265,39 @@ async fn simpan_cookie(
 
 const LABEL_LOGIN: &str = "login-roblox";
 
+fn tengahkan_jendela(app: &tauri::AppHandle, w: &tauri::WebviewWindow, lebar: f64, tinggi: f64) {
+    let layar = app
+        .get_webview_window("main")
+        .and_then(|m| m.current_monitor().ok().flatten())
+        .or_else(|| w.primary_monitor().ok().flatten());
+    let Some(layar) = layar else {
+        let _ = w.center();
+        return;
+    };
+    let a = *layar.work_area();
+    let area = (a.position.x, a.position.y, a.size.width as i32, a.size.height as i32);
+    let skala = layar.scale_factor();
+    let ingin = ((lebar * skala).round() as i32, (tinggi * skala).round() as i32);
+    let _ = w.set_position(tauri::PhysicalPosition::new(area.0, area.1));
+    for _ in 0..2 {
+        let (Ok(luar), Ok(dalam)) = (w.outer_size(), w.inner_size()) else { return };
+        let bingkai = ((luar.width as i32 - dalam.width as i32).max(0), (luar.height as i32 - dalam.height as i32).max(0));
+        let ((dw, dh), (x, y)) = letak_tengah(area, ingin, bingkai);
+        if (dw, dh) != (dalam.width, dalam.height) {
+            let _ = w.set_size(tauri::PhysicalSize::new(dw, dh));
+        }
+        let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
+    }
+}
+
+fn letak_tengah(area: (i32, i32, i32, i32), ingin: (i32, i32), bingkai: (i32, i32)) -> ((u32, u32), (i32, i32)) {
+    let (ax, ay, aw, ah) = area;
+    let dw = ingin.0.min(aw - bingkai.0).max(200);
+    let dh = ingin.1.min(ah - bingkai.1).max(200);
+    let (lw, lh) = (dw + bingkai.0, dh + bingkai.1);
+    ((dw as u32, dh as u32), (ax + ((aw - lw) / 2).max(0), ay + ((ah - lh) / 2).max(0)))
+}
+
 #[tauri::command]
 async fn login_browser(
     app: tauri::AppHandle,
@@ -293,6 +325,7 @@ async fn login_browser(
     let jendela = tauri::WebviewWindowBuilder::new(&app, LABEL_LOGIN, tauri::WebviewUrl::External(url))
         .title(judul_login(tanpa_gpu))
         .inner_size(480.0, 760.0)
+        .visible(false)
         .incognito(true)
         .data_directory(profil.clone())
         .additional_browser_args(&login::argumen(tanpa_gpu))
@@ -300,10 +333,13 @@ async fn login_browser(
         .devtools(false)
         .build()
         .map_err(|e| format!("could not open the login window: {e}"))?;
+    tengahkan_jendela(&app, &jendela, 480.0, 760.0);
     if let Err(e) = pengaman::keraskan_jendela(&jendela, pengaman::Jenis::Login, Some(profil.clone())).await {
         let _ = jendela.destroy();
         return Err(e);
     }
+    let _ = jendela.show();
+    let _ = jendela.set_focus();
 
     let mulai = std::time::Instant::now();
     let mut sudah_diuji = String::new();
@@ -379,11 +415,11 @@ async fn buka_situs(app: tauri::AppHandle, id: String, halaman: Option<String>) 
 }
 
 async fn buka_situs_inti(app: tauri::AppHandle, id: String, halaman: Option<String>, pola_uji: Vec<String>) -> Result<(), String> {
-    let (alias, username, uid, cookie) = {
+    let (alias, username, uid, cookie, sembunyi) = {
         let st = app.state::<AppState>();
         let s = st.store.lock().unwrap_or_else(|e| e.into_inner());
         let a = s.find(&id).ok_or("Account not found.")?;
-        (a.alias.clone(), a.username.clone(), a.user_id, store::decrypt(&a.cookie_enc)?)
+        (a.alias.clone(), a.username.clone(), a.user_id, store::decrypt(&a.cookie_enc)?, s.sembunyikan_username)
     };
     let tujuan: tauri::Url = match halaman.as_deref() {
         Some("profil") if uid > 0 => format!("https://www.roblox.com/users/{uid}/profile"),
@@ -393,6 +429,9 @@ async fn buka_situs_inti(app: tauri::AppHandle, id: String, halaman: Option<Stri
     .map_err(|_| "bad Roblox address")?;
     let label = label_situs(&id);
     if let Some(w) = app.get_webview_window(&label) {
+        if !w.is_visible().unwrap_or(false) {
+            return Ok(());
+        }
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
@@ -400,12 +439,12 @@ async fn buka_situs_inti(app: tauri::AppHandle, id: String, halaman: Option<Stri
         return Ok(());
     }
     let profil = login::mulai_situs();
-    let nama = if username.is_empty() { alias.clone() } else { format!("{alias} (@{username})") };
+    let nama = if username.is_empty() || sembunyi { alias.clone() } else { format!("{alias} (@{username})") };
     let kosong: tauri::Url = "about:blank".parse().map_err(|_| "bad URL")?;
     let w = tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::External(kosong))
         .title(format!("{nama} — Roblox — Chudai Account Manager"))
         .inner_size(1180.0, 800.0)
-        .center()
+        .visible(false)
         .incognito(true)
         .data_directory(profil.clone())
         .additional_browser_args(&login::argumen(false))
@@ -416,11 +455,13 @@ async fn buka_situs_inti(app: tauri::AppHandle, id: String, halaman: Option<Stri
             login::hapus_profil(profil.clone());
             format!("could not open the Roblox window: {e}")
         })?;
+    tengahkan_jendela(&app, &w, 1180.0, 800.0);
     if let Err(e) = pengaman::siapkan_situs_jendela(&w, profil.clone(), cookie.clone(), pola_uji).await {
         let _ = w.destroy();
         login::hapus_profil(profil);
         return Err(e);
     }
+    let profil_gagal = profil.clone();
     let akhir = Mutex::new(Some({
         let (app, label) = (app.clone(), label.clone());
         move || akhiri_situs(&app, &label, &id, uid, &cookie, profil)
@@ -433,7 +474,13 @@ async fn buka_situs_inti(app: tauri::AppHandle, id: String, halaman: Option<Stri
             }
         }
     });
-    w.navigate(tujuan).map_err(|e| e.to_string())?;
+    if let Err(e) = w.navigate(tujuan) {
+        let _ = w.destroy();
+        login::hapus_profil(profil_gagal);
+        return Err(e.to_string());
+    }
+    let _ = w.show();
+    let _ = w.set_focus();
     Ok(())
 }
 
@@ -1714,7 +1761,10 @@ async fn hapus_akun_inti(state: &AppState, ids: &[String], keluar_roblox: bool) 
 fn ubah_alias(state: State<AppState>, id: String, alias: String) -> Result<(), String> {
     let mut s = state.store.lock().unwrap_or_else(|e| e.into_inner());
     let a = s.find_mut(&id).ok_or("Account not found.")?;
-    a.alias = alias.trim().to_string();
+    a.alias = match alias.trim() {
+        "" => store::alias_bawaan(&a.username, &a.display_name),
+        t => t.to_string(),
+    };
     s.save()
 }
 
@@ -2111,8 +2161,7 @@ async fn segarkan_akun(state: State<'_, AppState>, id: String) -> Result<HasilCe
     let mut cek = HasilCek { cek: "ok", pesan: String::new() };
     match hasil {
         Ok(info) => {
-            a.username = info.username;
-            a.display_name = info.display_name;
+            a.pasang_nama(info.username, info.display_name);
             a.user_id = info.user_id;
             a.robux = info.robux;
             a.premium = info.premium;
@@ -2490,8 +2539,7 @@ async fn perbarui_cookie(state: State<'_, AppState>, id: String) -> Result<AkunV
     let a = s.find_mut(&id).ok_or("Account not found.")?;
     a.cookie_enc = enc;
     a.last_refreshed = sekarang;
-    a.username = info.username;
-    a.display_name = info.display_name;
+    a.pasang_nama(info.username, info.display_name);
     a.robux = info.robux;
     a.premium = info.premium;
     a.plus = info.plus;
@@ -5435,3 +5483,4 @@ fn main() {
         .run(tauri::generate_context!())
         .expect("failed to start the application");
 }
+

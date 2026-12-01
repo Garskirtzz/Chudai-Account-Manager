@@ -58,8 +58,8 @@ function Detail({ akun: a, autoRefresh, proteksi }: { akun: Akun | undefined; au
       <div className="merah">Details</div>
       <dl>
         <dt>Username</dt><dd translate="no">@{nama}</dd>
-        <dt>Display name</dt><dd translate="no">{a.display_name && a.display_name !== a.username ? a.display_name : nama}</dd>
-        <dt>User ID</dt><dd className="tnum">{a.user_id || '—'}</dd>
+        <dt>Display name</dt><dd translate="no">{a.display_name && a.display_name !== a.username ? (sembunyi ? samarkan(a.display_name) : a.display_name) : nama}</dd>
+        <dt>User ID</dt><dd className="tnum" data-user-id>{a.user_id ? (sembunyi ? samarkan(String(a.user_id)) : a.user_id) : '—'}</dd>
         <dt>Membership</dt><dd>{a.plus ? 'Plus' : a.premium ? 'Premium' : 'None'}</dd>
         <dt>Robux</dt><dd className="tnum">{a.robux.toLocaleString('en-US')}</dd>
       </dl>

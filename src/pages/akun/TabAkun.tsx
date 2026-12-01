@@ -158,7 +158,7 @@ export function KartuDetail({ a }: { a: Akun | null }) {
             {a.username ? <Ikon title="Copy username" onClick={() => void salinTeks('Username', a.username)}><Copy className="h-3.5 w-3.5" /></Ikon> : null}
           </Prop>
           <Prop nama="User ID">
-            <span className="min-w-0 flex-1 select-text truncate font-mono text-xs">{a.user_id || '—'}</span>
+            <span className="min-w-0 flex-1 select-text truncate font-mono text-xs" data-user-id>{a.user_id ? (sembunyi ? samarkan(String(a.user_id)) : a.user_id) : '—'}</span>
             {a.user_id ? <Ikon title="Copy user ID" onClick={() => void salinTeks('User ID', String(a.user_id))}><Copy className="h-3.5 w-3.5" /></Ikon> : null}
           </Prop>
           <Prop nama="Last launched"><span>{waktuRelatif(a.last_launched) || 'Never launched'}</span></Prop>

@@ -26,9 +26,7 @@ export function JudulDialog({ ikon, judul, sub }: { ikon: React.ReactNode; judul
 export function DialogAlias({ a }: { a: Akun }) {
   const sembunyi = useCam((s) => s.sembunyikanUsername)
   const [nama, setNama] = useState(a.alias)
-  const ok = nama.trim().length > 0
   const simpan = () => {
-    if (!ok) return
     tutupDialog()
     void simpanAlias(a, nama.trim())
   }
@@ -37,12 +35,12 @@ export function DialogAlias({ a }: { a: Akun }) {
       <DialogContent size="sm">
         <JudulDialog ikon={<Pencil className="h-4 w-4" />} judul="Rename this account" />
         <DialogBody className="space-y-2">
-          <input autoFocus onFocus={(e) => e.currentTarget.select()} value={nama} onChange={(e) => setNama(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') simpan() }} placeholder={a.username || 'display name'} aria-label="Alias" className={kelasInput} maxLength={60} />
+          <input autoFocus onFocus={(e) => e.currentTarget.select()} value={nama} onChange={(e) => setNama(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') simpan() }} placeholder="Leave empty to use the display name" aria-label="Alias" className={kelasInput} maxLength={60} />
           <p className="text-sm text-content-muted">Only the name shown inside this app. The Roblox username <span translate="no">@{sembunyi ? samarkan(a.username) : a.username}</span> does not change.</p>
         </DialogBody>
         <DialogFooter>
           <Button variant="ghost" size="md" onClick={tutupDialog}>Cancel</Button>
-          <Button variant="primary" size="md" disabled={!ok} onClick={simpan}>Save</Button>
+          <Button variant="primary" size="md" onClick={simpan}>Save</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

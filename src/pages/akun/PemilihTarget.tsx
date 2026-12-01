@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Check, ChevronDown, Gamepad2, Globe, Loader2, Lock, Plus, RotateCcw, Search, Server, Users } from '@/components/ikon'
 import type { Akun, CalonIkuti, GameHasil, PribadiAkun, SiapPribadi, TargetLuncur } from '@/api/types'
-import { api } from '@/api/api'
+import { api, samarkan } from '@/api/api'
 import { aturTargetAkun, muatRiwayat, setParam, useCam } from '@/stores/cam'
 import { setModeGame, tutupRencana } from '@/stores/rencanaLuncur'
 import { cn } from '@/utils/cn'
@@ -97,8 +97,27 @@ const kelasIkon = 'flex size-6 shrink-0 items-center justify-center text-content
 const TAUTAN = /roblox\.com\/(share|games\/\d+.*privateServerLinkCode)|accessCode=/i
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-/i
 
+const JARAK = 6, TEPI = 12, TINGGI_PENUH = 396
+
+function ruangPemilih(jangkar: HTMLElement): { sisi: 'top' | 'bottom'; tinggi: number } {
+  const r = jangkar.getBoundingClientRect()
+  const bawah = innerHeight - r.bottom - JARAK - TEPI, atas = r.top - JARAK - TEPI
+  const sisi = bawah >= TINGGI_PENUH || bawah >= atas ? 'bottom' : 'top'
+  return { sisi, tinggi: Math.max(0, Math.floor(sisi === 'bottom' ? bawah : atas)) }
+}
+
 export function PemilihTarget({ jangkar, lingkup, kanan, onTutup }: { jangkar: HTMLElement; lingkup: Lingkup; kanan?: boolean; onTutup: () => void }) {
   const navigate = useNavigate()
+  const sembunyi = useCam((s) => s.sembunyikanUsername)
+  const [ruang, setRuang] = useState(() => ruangPemilih(jangkar))
+  useEffect(() => {
+    const ukur = () => setRuang((r) => { const b = ruangPemilih(jangkar); return b.sisi === r.sisi && b.tinggi === r.tinggi ? r : b })
+    const gulir = (e: Event) => { if (!(e.target instanceof Node && daftarRef.current?.contains(e.target))) ukur() }
+    ukur()
+    addEventListener('resize', ukur)
+    addEventListener('scroll', gulir, true)
+    return () => { removeEventListener('resize', ukur); removeEventListener('scroll', gulir, true) }
+  }, [jangkar])
   const akun = useCam((s) => s.akun)
   const param = useCam((s) => s.param)
   const riwayat = useCam((s) => s.riwayat)
@@ -164,7 +183,7 @@ export function PemilihTarget({ jangkar, lingkup, kanan, onTutup }: { jangkar: H
     return { ikon: <IkonGame nama={nama || `Place ${place}`} gambar={ikon} />, judul: nama || `Place ${place}`, ket, tr: true, centang: sama(kini, t), pilih: () => pakai(t) }
   }
   const temanItem = (c: CalonIkuti): Item => c.akun_cam && c.job_id && c.place_id
-    ? { ikon: <span className={kelasIkon}><Users className="h-3.5 w-3.5" /></span>, judul: c.username, tr: true, ket: `Your account · in ${c.lokasi || 'a game'}`, pilih: () => pakai({ ...tujuanKosong, placeId: String(c.place_id), gameName: c.lokasi, jobId: c.job_id }) }
+    ? { ikon: <span className={kelasIkon}><Users className="h-3.5 w-3.5" /></span>, judul: sembunyi ? samarkan(c.username) : c.username, tr: true, ket: `Your account · in ${c.lokasi || 'a game'}`, pilih: () => pakai({ ...tujuanKosong, placeId: String(c.place_id), gameName: c.lokasi, jobId: c.job_id }) }
     : { ikon: <span className={kelasIkon}><Users className="h-3.5 w-3.5" /></span>, judul: c.username, tr: true, ket: `Follow · in ${c.lokasi || 'a game'}`, centang: !!kini?.ikuti && kini.ikuti.toLowerCase() === c.username.toLowerCase(), pilih: () => pakai({ ...tujuanKosong, ikuti: c.username }) }
 
   const bagian: Bagian[] = useMemo(() => {
@@ -221,7 +240,7 @@ export function PemilihTarget({ jangkar, lingkup, kanan, onTutup }: { jangkar: H
     }
     b.push({ label: '', item: its })
     return b
-  }, [kueri, g?.placeId, g?.jobId, g?.linkCode, g?.gameName, satu?.id, pribadi, riwayat, serverTersimpan, teman, hasilGame, kini?.placeId, kini?.jobId, kini?.linkCode, kini?.ikuti])
+  }, [kueri, g?.placeId, g?.jobId, g?.linkCode, g?.gameName, satu?.id, pribadi, riwayat, serverTersimpan, teman, hasilGame, kini?.placeId, kini?.jobId, kini?.linkCode, kini?.ikuti, sembunyi])
 
   const rata = bagian.flatMap((x) => x.item).filter((i) => !i.mati && i.pilih)
   const hiAman = Math.max(0, Math.min(hi, rata.length - 1))
@@ -235,13 +254,14 @@ export function PemilihTarget({ jangkar, lingkup, kanan, onTutup }: { jangkar: H
       <PopoverAnchor virtualRef={{ current: jangkar }} />
       <PopoverContent
         align={kanan ? 'end' : 'start'}
-        side="bottom"
-        sideOffset={6}
-        className="w-[21rem] bg-surface-1 p-0"
+        side={ruang.sisi}
+        sideOffset={JARAK}
+        style={{ maxHeight: ruang.tinggi }}
+        className="flex w-[21rem] flex-col bg-surface-1 p-0"
         data-pemilih-target
         onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).querySelector<HTMLInputElement>('input')?.focus() }}
       >
-        <div className="p-2">
+        <div className="shrink-0 p-2">
           <label className="flex h-[34px] items-center gap-2 rounded-lg border border-line-strong bg-app/40 px-2.5 text-content-muted focus-within:border-accent/60">
             <Search className="h-3.5 w-3.5 shrink-0" />
             <input
@@ -268,7 +288,7 @@ export function PemilihTarget({ jangkar, lingkup, kanan, onTutup }: { jangkar: H
             />
           </label>
         </div>
-        <div ref={daftarRef} role="listbox" aria-label="Targets" className="max-h-[19rem] overflow-y-auto overscroll-contain px-1.5 pb-1.5">
+        <div ref={daftarRef} role="listbox" aria-label="Targets" className="max-h-[19rem] min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pb-1.5">
           {rata.length || bagian.some((x) => x.item.length) ? (
             bagian.map((bg, bi) => (bg.item.length ? (
               <div key={bi}>
@@ -302,7 +322,7 @@ export function PemilihTarget({ jangkar, lingkup, kanan, onTutup }: { jangkar: H
             <p className="px-2 py-2.5 text-xs leading-snug text-content-muted">Nothing matches. Paste a game link, a private server link or a Job ID.</p>
           )}
         </div>
-        <div className="flex min-h-[38px] items-center gap-2 border-t border-line-subtle py-1 pl-3 pr-1.5 text-xs text-content-muted">
+        <div className="flex min-h-[38px] shrink-0 items-center gap-2 border-t border-line-subtle py-1 pl-3 pr-1.5 text-xs text-content-muted">
           <span className="min-w-0 flex-1 truncate">
             {kaki ?? <><span>Saved for </span><b className="font-medium text-content-secondary" translate="no">{satu?.alias}</b><span>, next launches too.</span></>}
           </span>

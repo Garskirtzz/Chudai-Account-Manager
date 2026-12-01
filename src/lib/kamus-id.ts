@@ -438,7 +438,7 @@ const KAMUS_LAMA = {
     "Tiap cookie diperiksa ke Roblox dan disimpan terenkripsi Windows DPAPI, sama seperti satu akun.",
   "Stopped before this line.": "Dihentikan sebelum baris ini.",
   "Nothing imported": "Tidak ada yang diimpor",
-  "Leave empty to use the username": "Kosongkan untuk memakai username",
+  "Leave empty to use the display name": "Kosongkan untuk memakai nama tampilan",
   "Only the name shown inside this app. The Roblox username": "Hanya nama yang tampil di aplikasi ini. Username Roblox",
   "does not change.": "tidak berubah.",
 

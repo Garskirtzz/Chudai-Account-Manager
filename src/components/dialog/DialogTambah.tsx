@@ -50,7 +50,7 @@ export function DialogTambah() {
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block">
               <span className="mb-1 block text-xs font-medium text-content-secondary">Alias <span className="font-normal text-content-muted">(optional)</span></span>
-              <input value={alias} onChange={(e) => setAlias(e.target.value)} placeholder="Leave empty to use the username" className={kelasInput} />
+              <input value={alias} onChange={(e) => setAlias(e.target.value)} placeholder="Leave empty to use the display name" className={kelasInput} />
             </label>
             {folder.length ? (
               <label className="block">

@@ -1,6 +1,7 @@
 import { forwardRef, useCallback, useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type RefObject } from 'react'
 import { Copy, KeyRound, RotateCcw, Wrench, Zap } from '@/components/ikon'
 import type { Akun, Folder } from '@/api/types'
+import { samarkan } from '@/api/api'
 import { IkonFolder, folderAkun } from '@/lib/folder'
 import { bukaDialog, pasangTargetSendiri, perbaruiCookie, pindahAkun, salinTeks, setDipilih, ubahHemat, ubahRejoin, useCam } from '@/stores/cam'
 import { bukaRencana, pasangAnimasiHapus, setPilihKlik, usePilihKlik } from '@/stores/rencanaLuncur'
@@ -94,7 +95,7 @@ function terbangKeTong(a: Akun, el: HTMLElement | null, tbl: DOMRect, tx: number
     nm.textContent = a.alias
     const un = document.createElement('span')
     un.className = 'sg-un'
-    un.textContent = a.username ? `@${a.username}` : ''
+    un.textContent = a.username ? `@${useCam.getState().sembunyikanUsername ? samarkan(a.username) : a.username}` : ''
     meta.append(nm, un)
     const tag = document.createElement('span')
     tag.className = 'sg-tag'

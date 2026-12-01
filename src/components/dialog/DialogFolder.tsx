@@ -157,7 +157,7 @@ export function DialogIkuti({ akun }: { akun: Akun }) {
                     <li key={`${c.akun_cam ? 'a' : 't'}${c.user_id}`} className="flex items-center gap-2 border-b border-line-subtle px-3 py-2 last:border-b-0">
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm text-content-primary">
-                          {c.display_name && c.display_name !== c.username ? <span translate="no">{c.display_name} </span> : ''}
+                          {c.display_name && c.display_name !== c.username ? <span translate="no">{c.akun_cam && sembunyi ? samarkan(c.display_name) : c.display_name} </span> : ''}
                           <span className="text-content-muted" translate="no">@{c.akun_cam && sembunyi ? samarkan(c.username) : c.username}</span>
                           {c.akun_cam ? <span className="ml-1.5 text-xs text-info">your account</span> : null}
                         </p>
