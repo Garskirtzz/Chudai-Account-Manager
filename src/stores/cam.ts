@@ -21,6 +21,8 @@ export interface Konfirmasi {
   labelYa?: string
   bahaya?: boolean
   aksi: () => unknown
+  labelLain?: string
+  aksiLain?: () => unknown
   batal?: () => unknown
   pemilik?: object
   asal?: HTMLElement | null
@@ -892,16 +894,19 @@ export async function toggleProteksi() {
   }
 }
 
-export async function ambilAlihMulti() {
+export async function ambilAlihMulti(): Promise<boolean> {
   try {
-    set({ multiAktif: await api.ambilAlihMulti() })
+    const aktif = await api.ambilAlihMulti()
+    set({ multiAktif: aktif })
     beriTahu('Multi-instance on — the open Roblox game keeps running.', 'benar')
+    return aktif
   } catch (e) {
     beriTahu(String(e), 'salah')
+    return false
   }
 }
 
-export async function nyalakanMulti(): Promise<boolean> {
+export async function nyalakanMulti(lanjut?: () => unknown): Promise<boolean> {
   try {
     const aktif = await api.setMultiInstance(true)
     set({ multiAktif: aktif })
@@ -913,9 +918,11 @@ export async function nyalakanMulti(): Promise<boolean> {
       minta({
         judul: 'Take over from the open Roblox?',
         pesan:
-          "A Roblox game that was opened before multi-instance holds Roblox's single-instance lock. Take over closes that one lock inside the open game (nothing else in it is touched) so it keeps running next to the clients CAM starts. Roblox doesn't officially support several clients at once. If you'd rather not, close Roblox and turn multi-instance on again.",
-        labelYa: 'Take over',
-        aksi: ambilAlihMulti,
+          "A Roblox game that was opened before multi-instance holds Roblox's single-instance lock. Take over closes that one lock inside the open game (nothing else in it is touched) so it keeps running next to the clients CAM starts. Roblox doesn't officially support several clients at once, and Roblox's anti-cheat vendor has said running multiple clients may be treated as suspicious behaviour. If you'd rather not, close Roblox and turn multi-instance on again.",
+        labelYa: lanjut ? 'Take over and launch' : 'Take over',
+        aksi: async () => {
+          if ((await ambilAlihMulti()) && lanjut) await lanjut()
+        },
       })
     }
     return false

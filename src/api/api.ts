@@ -149,7 +149,7 @@ export const api = {
   daftarRiwayat: () => invoke<T.Riwayat[]>('daftar_riwayat'),
   hapusRiwayat: () => invoke<void>('hapus_riwayat'),
   perbaikiRiwayat: () => invoke<boolean>('perbaiki_riwayat'),
-  luncurkan: (id: string, p: T.ParamLuncur) =>
+  luncurkan: (id: string, p: T.ParamLuncur, ganti = false) =>
     invoke<string>('luncurkan', {
       id,
       placeId: p.placeId,
@@ -161,11 +161,12 @@ export const api = {
       iconUrl: p.gameIcon || '',
       followUserId: p.followUserId || 0,
       fpsSekali: p.fpsSekali || null,
+      ganti,
     }),
 
   daftarServer: (placeId: number, cursor: string, penuhDulu = false, tanpaPenuh = false) =>
     invoke<T.HalamanServer>('daftar_server', { placeId, cursor: cursor || '', penuhDulu, tanpaPenuh }),
-  pilihServerBersama: (id: string, placeId: number, n: number) => invoke<string | null>('pilih_server_bersama', { id, placeId, n }),
+  pilihServerBersama: (id: string, placeId: number, n: number, kecuali: string[] = []) => invoke<T.PilihanBersama>('pilih_server_bersama', { id, placeId, n, kecuali }),
   serverSepi: (placeId: number, n: number) => invoke<string[]>('server_sepi', { placeId, n }),
   serverJoinAkun: (id: string, sejak: number) => invoke<T.ServerJoin | null>('server_join_akun', { id, sejak }),
   calonIkuti: (id: string) => invoke<T.CalonIkuti[]>('calon_ikuti', { id }),
@@ -202,6 +203,7 @@ export const api = {
   unduhVersiRoblox: (hash: string) => invoke<void>('unduh_versi_roblox', { hash }),
   statusUnduhRoblox: () => invoke<T.KemajuanUnduh>('status_unduh_roblox'),
   batalUnduhRoblox: () => invoke<void>('batal_unduh_roblox'),
+  cekVersiLive: () => invoke<T.CekLive>('cek_versi_live'),
 
   jendelaAksi: (aksi: 'seret' | 'kecilkan' | 'maks' | 'tutup' | 'layar_penuh' | 'terlihat' | 'bayangan') => invoke<boolean>('jendela_aksi', { aksi }),
   jendelaPenuh: () => invoke<boolean>('jendela_penuh'),

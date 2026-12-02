@@ -63,21 +63,26 @@ export function PilSesi() {
   const multi = useCam((s) => s.multiAktif)
   const proteksi = useCam((s) => s.proteksi)
   const sembunyikan = useCam((s) => s.sembunyikanUsername)
-  const aktif = [multi && 'Multi-instance', proteksi?.setelan && (proteksi.aktif ? 'Protected' : 'Protection on'), sembunyikan && 'Names hidden'].filter(Boolean) as string[]
+  const aktif = [
+    multi ? 'Multi-instance' : (proteksi?.setelan || sembunyikan) && 'Multi-instance off',
+    proteksi?.setelan && (proteksi.aktif ? 'Protected' : multi ? 'Protection on' : 'Protection on (applies with multi-instance)'),
+    sembunyikan && 'Names hidden',
+  ].filter(Boolean) as string[]
   const ikon = [multi && Layers, proteksi?.setelan && Lock, sembunyikan && EyeOff].filter(Boolean) as (typeof Layers)[]
   const peringatan = !!proteksi?.aktif && proteksi.berkas < proteksi.total
 
   return (
     <DropdownMenu>
-      <Tooltip side="bottom" content={aktif.length ? aktif.join(' · ') : 'Session: nothing on'}>
+      <Tooltip side="bottom" content={aktif.length ? aktif.map((t, i) => <span key={t} data-label-sesi>{i ? ' · ' : null}<span>{t}</span></span>) : 'Session: nothing on'}>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
             data-pil-sesi
+            data-multi={multi ? 'on' : 'off'}
             aria-label={`Session: ${aktif.length ? aktif.join(', ') : 'nothing on'}`}
             className="mr-2 flex h-7 shrink-0 items-center gap-2 self-center whitespace-nowrap rounded-full border border-line px-2.5 text-xs text-content-secondary transition-[color,border-color,transform] duration-150 hover:border-line-strong hover:text-content-primary active:scale-[0.97] data-[state=open]:border-line-strong"
           >
-            <span className={cn('size-1.5 shrink-0 rounded-full', aktif.length ? (peringatan ? 'bg-warning' : 'bg-success') : 'bg-content-muted')} aria-hidden />
+            <span data-titik-sesi className={cn('size-1.5 shrink-0 rounded-full', peringatan ? 'bg-warning' : multi ? 'bg-success' : 'bg-content-muted')} aria-hidden />
             {ikon.length ? ikon.map((Ikon, i) => <Ikon key={i} className="h-3.5 w-3.5 shrink-0" aria-hidden />) : <span className="text-content-muted">Session</span>}
           </button>
         </DropdownMenuTrigger>

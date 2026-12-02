@@ -179,11 +179,27 @@ export const KAMUS_RUST = {
   "Roblox did not say what this private server costs, so it was not turned on.": "Roblox tidak memberi tahu harga server pribadi ini, jadi server tidak dinyalakan.",
   "Give the folder a name.": "Beri nama folder.",
   "Roblox did not report a current version.": "Roblox tidak melaporkan versi terkini.",
-  "Roblox has an update, so this launch went through the Roblox launcher to install it first (an older client would not match what Roblox and script tools expect).":
-    "Roblox punya update, jadi peluncuran ini lewat peluncur Roblox untuk memasangnya dulu (klien lama tidak akan cocok dengan yang diharapkan Roblox dan alat skrip).",
-  "Resource saver limits and launch arguments apply again from the next launch.": "Batas penghemat sumber daya dan argumen peluncuran berlaku lagi mulai peluncuran berikutnya.",
-  "Roblox has an update, and starting a client now would install it and close every running client. Close your clients (or let Roblox update) first, then launch.":
-    "Roblox punya update, dan memulai klien sekarang akan memasangnya lalu menutup semua klien yang berjalan. Tutup klien Anda (atau biarkan Roblox memperbarui) dulu, lalu luncurkan.",
+  "Roblox has an update, and this Roblox version would install it as it starts, which closes every running client. Close your clients first, or launch with Automatic (the latest version).":
+    "Roblox punya update, dan versi Roblox ini akan memasangnya saat mulai, yang menutup semua klien yang berjalan. Tutup klien Anda dulu, atau luncurkan dengan Otomatis (versi terbaru).",
+  "No installed Roblox version was found, and CAM couldn't check the latest one (no network connection?). Check your connection and try again; CAM then downloads it.":
+    "Tidak ada versi Roblox terpasang, dan CAM tidak bisa memeriksa versi terbaru (tidak ada koneksi jaringan?). Periksa koneksi lalu coba lagi; CAM lalu mengunduhnya.",
+  "That is the latest Roblox version, which Automatic launches. It can't be deleted here.":
+    "Itu versi Roblox terbaru, yang diluncurkan Otomatis. Versi itu tidak bisa dihapus di sini.",
+  "CAM couldn't check the latest Roblox version, and this version isn't older than the current one, so it may be the version Automatic launches. It was kept; try again when you're online.":
+    "CAM tidak bisa memeriksa versi Roblox terbaru, dan versi ini tidak lebih lama dari versi saat ini, jadi mungkin inilah versi yang diluncurkan Otomatis. Versi ini dibiarkan; coba lagi saat online.",
+  "unknown error": "galat tidak diketahui",
+  "Roblox's Versions folder is a link to another location; CAM doesn't install into it.":
+    "Folder Versions milik Roblox adalah tautan ke lokasi lain; CAM tidak memasang ke sana.",
+  "Roblox's package manifest lists no RobloxPlayerInstaller.exe for this version.":
+    "Manifest paket Roblox tidak mencantumkan RobloxPlayerInstaller.exe untuk versi ini.",
+  "That folder belongs to Roblox Studio; CAM leaves it alone.": "Folder itu milik Roblox Studio; CAM tidak menyentuhnya.",
+  "That version folder still has RobloxPlayerBeta.exe, so CAM left it alone.": "Folder versi itu masih berisi RobloxPlayerBeta.exe, jadi CAM tidak menyentuhnya.",
+  "Windows did not report the local app data folder.": "Windows tidak memberi tahu folder data aplikasi lokal.",
+  "Download cancelled.": "Unduhan dibatalkan.",
+  "The update is downloaded after that.": "Update itu diunduh sesudahnya.",
+  "CAM started downloading it; this launch continues once it's installed.": "CAM mulai mengunduhnya; peluncuran ini berlanjut begitu terpasang.",
+  "CAM tries again in a few minutes; you can also download it on the Client versions page.":
+    "CAM mencoba lagi dalam beberapa menit; Anda juga bisa mengunduhnya di halaman Client versions.",
   "The package manifest has an unknown format.": "Format manifest paket tidak dikenal.",
   "The package manifest lists no packages.": "Manifest paket tidak berisi paket apa pun.",
   "Reading the package manifest": "Membaca manifest paket",
@@ -216,6 +232,16 @@ export const KAMUS_RUST = {
 };
 
 export const POLA_RUST = [
+  [/^could not clear an earlier unfinished download: (.+)$/, "unduhan sebelumnya yang belum selesai tidak bisa dibersihkan: $1"],
+  [/^could not read (\S+): (.+)$/, "$1 tidak bisa dibaca: $2"],
+  [/^could not create Roblox's Versions folder: (.+)$/, "folder Versions milik Roblox tidak bisa dibuat: $1"],
+  [/^Deleting the version stopped unexpectedly: (.+)$/, "Penghapusan versi berhenti tak terduga: $1"],
+  [/^Deleting old versions stopped unexpectedly: (.+)$/, "Penghapusan versi lama berhenti tak terduga: $1"],
+  [/^Roblox has an update \((.+)\) that isn't installed yet\.$/, "Roblox punya update ($1) yang belum terpasang."],
+  [/^CAM is downloading it \((\d+)%\); this launch continues once it's installed\.$/, "CAM sedang mengunduhnya ($1%); peluncuran ini berlanjut begitu terpasang."],
+  [/^Roblox has an update \((.+)\), but CAM is still downloading (\S+)\.$/, "Roblox punya update ($1), tetapi CAM masih mengunduh $2."],
+  [/^Roblox has an update \((.+)\) that isn't installed, and CAM couldn't download it \((.+)\)\.$/,
+    (v, e) => `Roblox punya update (${v}) yang belum terpasang, dan CAM tidak bisa mengunduhnya (${dalam(e)}).`],
   [/^This private server's paid period has ended; turning it on could renew it for (\d+) Robux, and CAM never buys\.$/, "Masa berbayar server pribadi ini sudah habis; menyalakannya bisa memperpanjang dengan $1 Robux, dan CAM tidak pernah membeli."],
   [/^Private servers in this game cost (\d+) Robux; CAM never buys them\.$/, "Server pribadi di game ini harganya $1 Robux; CAM tidak pernah membelinya."],
   [/^Roblox: (.+)$/, "Roblox: $1"],
@@ -370,6 +396,9 @@ export const POLA_RUST = [
   [/^could not start the Roblox client \(error (.+)\)$/, "klien Roblox tidak bisa dimulai (galat $1)"],
   [/^could not start the Roblox client: (.+)$/, "klien Roblox tidak bisa dimulai: $1"],
   [/^could not open the login window: (.+)$/, "jendela login tidak bisa dibuka: $1"],
+  [/^Another Roblox client is open and multi-instance is off, so launching (.+) would close it\. Turn multi-instance on, or close the other client first\.$/, "Klien Roblox lain sedang terbuka dan multi-instance mati, jadi meluncurkan $1 akan menutupnya. Nyalakan multi-instance, atau tutup dulu klien lain itu."],
+  [/^(.+)'s Roblox client was closed because another Roblox client opened while multi-instance is off\.$/, "Klien Roblox $1 ditutup karena klien Roblox lain dibuka saat multi-instance mati."],
+  [/^(.+)'s Roblox client was closed by a newer Roblox client although multi-instance is on\. Roblox may have changed its single-instance lock; please report this with Copy diagnostics\.$/, "Klien Roblox $1 ditutup oleh klien Roblox yang lebih baru padahal multi-instance nyala. Roblox mungkin mengubah kunci satu-instansnya; laporkan ini dengan Salin diagnostik."],
   [/^could not open the Roblox login page: (.+)$/, "halaman login Roblox tidak bisa dibuka: $1"],
   [/^Could not prepare the sign-in window's browser folder \((.+)\)\.$/, "Folder browser jendela masuk tidak bisa disiapkan ($1)."],
   [/^could not open the Roblox window: (.+)$/, "jendela Roblox tidak bisa dibuka: $1"],

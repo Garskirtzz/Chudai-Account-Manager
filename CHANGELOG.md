@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.15.3 — 3 Dec 2026
+
+- **Automatic launches the latest Roblox version.** Automatic now starts the latest (live) Roblox version directly. When Roblox updates, CAM downloads the new version before the next launch: progress shows in the launch plan, and Cancel stops the download without launching. Auto-rejoin starts one download for all accounts and keeps retrying until it's installed. Without a connection, the newest installed version is used. A version you pinned is never replaced.
+- **Versions are installed where Roblox installs them.** Downloads now go into Roblox's own Versions folder. The latest version also gets Roblox's installer file, which some executors need; older versions don't, so they never update themselves. The Client versions page marks the latest version **live**.
+- **The latest version is never deleted by accident.** It isn't offered as an old version. When CAM can't check the latest version (no connection), versions newer than the current one are marked **newer** and kept.
+- **Roblox's idle tray process is ended in the background.** CAM ends it only after it has been idle for a while, never while a launch is in progress, so it no longer stays behind after you close a game.
+
+## 0.15.2 — 2 Dec 2026
+
+- **Launching never closes another Roblox client without asking.** With multi-instance off, a new Roblox client closes the one already open. CAM let that happen silently when you launched one more account. Now it asks first: **Enable and launch** keeps both, **Replace it** closes the open client and launches the new account. The same account launched twice is still refused, and Roblox's idle tray process doesn't count as an open client.
+- **Take over continues the launch.** When a Roblox game opened before multi-instance holds Roblox's lock, **Take over and launch** takes over and carries on with the launch you started, instead of stopping after turning multi-instance on.
+- **A client closed by a newer one is reported.** Output now says when a Roblox client was closed because another one opened. If that happens while multi-instance is on, it's shown as a warning, so a change on Roblox's side is noticed at once.
+- **The session pill no longer looks "on" when multi-instance is off.** Its dot is green only while multi-instance is on, and Sign-in protection reads "applies with multi-instance".
+
+## 0.15.1 — 2 Dec 2026
+
+- **All together picks the emptiest server instead of the fullest.** It now looks for the public server with the most free seats and checks it with Roblox before launching, skipping servers that have closed, filled up or can't be joined. Before, it chose the fullest server with room, so other players often took the last seats while the accounts were still launching.
+- **All together is honest when the accounts can't all fit.** When a game's public servers hold fewer players than the accounts you launch, or no server has room for all of them, as many as fit join the emptiest server together and Roblox places the rest. Output says why and suggests a private server. Before, the accounts that didn't fit waited 2 minutes each and then failed.
+- **All together keeps going when the server fills up.** Before each next account, the shared server is checked again. If it has filled up or closed, the remaining accounts move to one other server, or Roblox places them. Cancel remaining also stops an account that was waiting for that check.
+
 ## 0.15.0 — 2 Dec 2026
 
 - **The sign-in window behaves more like a normal browser.** It now keeps its own browser data between sign-ins instead of starting from a blank private window every time, so Roblox sees a browser it already knows. This should help Roblox's human check (Press & Hold) and sign-in by email code, Quick Sign-In or password, which could fail in the private window. The sign-in cookie and any Google or Apple session are still removed from that window before Roblox loads and again before it closes; if CAM or the PC stops while it is open, its browser data is deleted the next time CAM starts.

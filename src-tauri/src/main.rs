@@ -852,7 +852,7 @@ fn terapkan_pulih(
     }
 }
 
-fn harus_akhiri_tray(_resmi: bool) -> bool {
+fn harus_akhiri_tray() -> bool {
     true
 }
 
@@ -1219,20 +1219,31 @@ async fn diagnosa_lanjut(store: &Mutex<Store>, pelacak: Option<&pantau::Pelacak>
     .await
     .unwrap_or_default();
 
-    let (klien, semua_roblox, snap, terpasang, proto, sisa_studio) = tauri::async_runtime::spawn_blocking(|| {
+    let (klien, semua_roblox, snap, terpasang, proto, sisa_studio, live) = tauri::async_runtime::spawn_blocking(|| {
         let mut sisa = 0usize;
+        let mut unduhan = 0usize;
         let mut studio = 0usize;
         if let Some(dir) = klien::folder_versi() {
             for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-                if e.file_name().to_string_lossy().starts_with("_cam-hapus-") {
+                let n = e.file_name().to_string_lossy().to_ascii_lowercase();
+                if n.starts_with("_cam-hapus-") {
                     sisa += 1;
+                }
+                if n.starts_with(unduh::AWALAN_UNDUH) {
+                    unduhan += 1;
                 }
                 if e.path().join("RobloxStudioBeta.exe").exists() {
                     studio += 1;
                 }
             }
         }
-        (launcher::klien_terperinci(), launcher::pid_roblox_mentah().len(), sumber::snapshot(), klien::terpasang(), klien::exe_protokol(), (sisa, studio))
+        let live = unduh::live_terakhir().map(|h| {
+            let d = unduh::folder_terpasang(&h);
+            let installer = d.as_ref().is_some_and(|d| d.join(unduh::INSTALLER).exists());
+            (h, d.is_some(), installer)
+        });
+        let auto = launcher::exe_klien("");
+        (launcher::klien_terperinci(), launcher::pid_roblox_mentah().len(), sumber::snapshot(), klien::terpasang(), klien::exe_protokol(), (sisa, studio, unduhan), (live, auto))
     })
     .await
     .unwrap_or_default();
@@ -1285,8 +1296,19 @@ async fn diagnosa_lanjut(store: &Mutex<Store>, pelacak: Option<&pantau::Pelacak>
     let _ = writeln!(t, "\n==== Roblox versions ====");
     let folder_dari = |p: &std::path::Path| p.parent().and_then(|d| d.file_name()).map_or("(unknown)".to_string(), |n| n.to_string_lossy().to_string());
     let _ = writeln!(t, "Protocol (roblox-player:) opens: {}", proto.as_deref().map_or("(unreadable)".to_string(), folder_dari));
+    let (live, auto) = live;
+    let _ = writeln!(
+        t,
+        "Latest (live): {} | Automatic launches: {}",
+        live.as_ref().map_or("not read yet".to_string(), |(h, ada, inst)| format!(
+            "{h} ({})",
+            if !ada { "not installed" } else if *inst { "installed, with installer" } else { "installed, no installer" }
+        )),
+        auto.as_deref().map_or("(no installed version)".to_string(), |e| folder_dari(std::path::Path::new(e)))
+    );
     for k in terpasang {
-        let _ = writeln!(t, "  {} {} | {} MB{}", k.folder, k.versi, k.ukuran_mb, if k.protokol { " | current" } else { "" });
+        let tanda_live = live.as_ref().is_some_and(|(h, _, _)| k.folder.eq_ignore_ascii_case(h));
+        let _ = writeln!(t, "  {} {} | {} MB{}{}", k.folder, k.versi, k.ukuran_mb, if k.protokol { " | current" } else { "" }, if tanda_live { " | live" } else { "" });
     }
     let hilang = s.klien_kustom.iter().filter(|p| !std::path::Path::new(p).exists()).count();
     let _ = writeln!(t, "Added/downloaded folders: {} (missing {})", s.klien_kustom.len(), hilang);
@@ -1295,14 +1317,19 @@ async fn diagnosa_lanjut(store: &Mutex<Store>, pelacak: Option<&pantau::Pelacak>
         "Pinned for launching: {}",
         if s.klien_path.is_empty() { "automatic".to_string() } else if std::path::Path::new(&s.klien_path).exists() { "set, exists".into() } else { "set, MISSING (launch will fail)".into() }
     );
-    let _ = writeln!(t, "Leftover CAM delete folders (_cam-hapus-*): {} | Roblox Studio folders: {}", sisa_studio.0, sisa_studio.1);
+    let _ = writeln!(
+        t,
+        "Leftover CAM delete folders (_cam-hapus-*): {} | unfinished downloads (_cam-unduh-*): {} | Roblox Studio folders: {}",
+        sisa_studio.0, sisa_studio.2, sisa_studio.1
+    );
 
     let _ = writeln!(t, "\n==== Roblox processes ====");
     let _ = writeln!(
         t,
-        "Game clients: {} | other RobloxPlayerBeta processes (tray / starting): {} | PC CPU: {}",
+        "Game clients: {} | other RobloxPlayerBeta processes (tray / starting): {} | idle trays ended in the background: {} | PC CPU: {}",
         klien.len(),
         semua_roblox.saturating_sub(klien.len()),
+        launcher::jumlah_tray_latar(),
         lap.cpu_sistem.map_or("n/a".to_string(), |c| format!("{c:.1}%"))
     );
     for (i, k) in klien.iter().enumerate() {
@@ -2726,10 +2753,17 @@ fn fps_terpasang() -> u32 {
     hemat::cap_terbaca().filter(|&c| c > 0).map(|c| c as u32).unwrap_or(0)
 }
 
+async fn live_terkonfirmasi(batas: u64) -> Option<String> {
+    tokio::time::timeout(std::time::Duration::from_secs(batas), unduh::versi_live()).await.ok().flatten()
+}
+
 #[tauri::command]
-fn daftar_versi_roblox(state: State<AppState>) -> Vec<klien::Klien> {
+async fn daftar_versi_roblox(state: State<'_, AppState>) -> Result<Vec<klien::Klien>, String> {
     let kustom = state.store.lock().unwrap_or_else(|e| e.into_inner()).klien_kustom.clone();
-    klien::semua(&kustom)
+    let segar = live_terkonfirmasi(3).await;
+    let live_pasti = segar.is_some();
+    let live = segar.or_else(unduh::live_terakhir);
+    Ok(tauri::async_runtime::spawn_blocking(move || klien::semua(&kustom, live.as_deref(), live_pasti)).await.unwrap_or_default())
 }
 
 #[tauri::command]
@@ -2768,8 +2802,12 @@ struct HasilHapusVersi {
 }
 
 #[tauri::command]
-fn hapus_versi_roblox(state: State<AppState>, path: String) -> Result<HasilHapusVersi, String> {
-    let b = klien::hapus_terpasang(std::path::Path::new(&path))?;
+async fn hapus_versi_roblox(state: State<'_, AppState>, path: String) -> Result<HasilHapusVersi, String> {
+    let live_pasti = live_terkonfirmasi(5).await.is_some();
+    let jalur = path.clone();
+    let b = tauri::async_runtime::spawn_blocking(move || klien::hapus_terpasang(std::path::Path::new(&jalur), live_pasti))
+        .await
+        .map_err(|e| format!("Deleting the version stopped unexpectedly: {e}"))??;
     let mut s = state.store.lock().unwrap_or_else(|e| e.into_inner());
     if s.klien_path.eq_ignore_ascii_case(&path) {
         s.klien_path.clear();
@@ -2779,24 +2817,31 @@ fn hapus_versi_roblox(state: State<AppState>, path: String) -> Result<HasilHapus
 }
 
 #[tauri::command]
-fn hapus_versi_roblox_lama(state: State<AppState>) -> Result<HasilHapusVersi, String> {
+async fn hapus_versi_roblox_lama(state: State<'_, AppState>) -> Result<HasilHapusVersi, String> {
     let dipin = state.store.lock().unwrap_or_else(|e| e.into_inner()).klien_path.clone();
-    let mut h = HasilHapusVersi { dihapus: 0, mb: 0, dilewati: Vec::new() };
-    for k in klien::terpasang().into_iter().filter(|k| !k.protokol) {
-        let label = if k.versi.is_empty() { k.folder.clone() } else { k.versi.clone() };
-        if k.path.eq_ignore_ascii_case(&dipin) {
-            h.dilewati.push(format!("{label}: pinned for launching"));
-            continue;
-        }
-        match klien::hapus_terpasang(std::path::Path::new(&k.path)) {
-            Ok(b) => {
-                h.dihapus += 1;
-                h.mb += b / (1024 * 1024);
+    let segar = live_terkonfirmasi(5).await;
+    let live_pasti = segar.is_some();
+    let live = segar.or_else(unduh::live_terakhir);
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut h = HasilHapusVersi { dihapus: 0, mb: 0, dilewati: Vec::new() };
+        for k in klien::terpasang().into_iter().filter(|k| !k.protokol && !live.as_deref().is_some_and(|l| k.folder.eq_ignore_ascii_case(l))) {
+            let label = if k.versi.is_empty() { k.folder.clone() } else { k.versi.clone() };
+            if k.path.eq_ignore_ascii_case(&dipin) {
+                h.dilewati.push(format!("{label}: pinned for launching"));
+                continue;
             }
-            Err(e) => h.dilewati.push(format!("{label}: {e}")),
+            match klien::hapus_terpasang(std::path::Path::new(&k.path), live_pasti) {
+                Ok(b) => {
+                    h.dihapus += 1;
+                    h.mb += b / (1024 * 1024);
+                }
+                Err(e) => h.dilewati.push(format!("{label}: {e}")),
+            }
         }
-    }
-    Ok(h)
+        h
+    })
+    .await
+    .map_err(|e| format!("Deleting old versions stopped unexpectedly: {e}"))
 }
 
 #[tauri::command]
@@ -3037,8 +3082,8 @@ struct VersiRoblox {
 #[tauri::command]
 async fn versi_roblox_terbaru() -> Result<VersiRoblox, String> {
     let (hash, versi) = unduh::terbaru().await?;
-    let (paket, ukuran) = unduh::periksa(&hash).await?;
-    let terpasang = unduh::folder_induk().join(&hash).join("RobloxPlayerBeta.exe").exists();
+    let (paket, ukuran) = unduh::periksa(&hash, true).await?;
+    let terpasang = unduh::terpasang_lengkap(&hash, true);
     Ok(VersiRoblox { hash, versi, paket, ukuran, terpasang })
 }
 
@@ -3047,32 +3092,62 @@ async fn periksa_versi_roblox(hash: String) -> Result<VersiRoblox, String> {
     let hash = unduh::normalkan_hash(&hash).ok_or(
         "A version looks like version-0123456789abcdef (16 hexadecimal characters).",
     )?;
-    let (paket, ukuran) = unduh::periksa(&hash).await?;
-    let terpasang = unduh::folder_induk().join(&hash).join("RobloxPlayerBeta.exe").exists();
+    let live = unduh::versi_live().await.is_some_and(|v| v.eq_ignore_ascii_case(&hash));
+    let (paket, ukuran) = unduh::periksa(&hash, live).await?;
+    let terpasang = unduh::terpasang_lengkap(&hash, live);
     Ok(VersiRoblox { hash, versi: String::new(), paket, ukuran, terpasang })
 }
 
 #[tauri::command]
-fn unduh_versi_roblox(app: tauri::AppHandle, hash: String) -> Result<(), String> {
+async fn unduh_versi_roblox(app: tauri::AppHandle, hash: String) -> Result<(), String> {
     let hash = unduh::normalkan_hash(&hash).ok_or("That is not a valid version hash.")?;
-    unduh::mulai(&hash)?;
-    tauri::async_runtime::spawn(async move {
-        let hasil = unduh::pasang(hash.clone()).await;
-        match &hasil {
-            Ok(exe) => {
-                let state = app.state::<AppState>();
-                let mut s = state.store.lock().unwrap_or_else(|e| e.into_inner());
-                let p = exe.to_string_lossy().to_string();
-                if !s.klien_kustom.iter().any(|x| x.eq_ignore_ascii_case(&p)) {
-                    s.klien_kustom.push(p);
-                    let _ = s.save();
-                }
+    let live = live_terkonfirmasi(5).await.or_else(unduh::live_terakhir).is_some_and(|v| v.eq_ignore_ascii_case(&hash));
+    unduh::mulai_latar(hash, live, move || {
+        if live {
+            let state = app.state::<AppState>();
+            let mut s = state.store.lock().unwrap_or_else(|e| e.into_inner());
+            if s.versi_alih.take().is_some() {
+                let _ = s.save();
             }
-            Err(_) => unduh::bersihkan_sisa(&hash),
         }
-        unduh::selesai(hasil);
-    });
-    Ok(())
+    })
+}
+
+#[derive(Serialize)]
+struct CekLive {
+    live: String,
+    versi: String,
+    aksi: &'static str,
+    unduhan: String,
+}
+
+#[tauri::command]
+async fn cek_versi_live(state: State<'_, AppState>) -> Result<CekLive, String> {
+    let dipin = !state.store.lock().unwrap_or_else(|e| e.into_inner()).klien_path.trim().is_empty();
+    let k = unduh::status();
+    let unduhan = if k.aktif { k.versi.clone() } else { String::new() };
+    let lewati = |live: String, versi: String| CekLive { live, versi, aksi: unduh::AksiLive::Lewati.nama(), unduhan: unduhan.clone() };
+    if dipin {
+        return Ok(lewati(String::new(), String::new()));
+    }
+    let Some((live, versi)) = unduh::versi_live_lengkap().await else {
+        return Ok(lewati(String::new(), String::new()));
+    };
+    let h = live.clone();
+    let (terpasang, installer, bisa_ditulis, dipakai) = tauri::async_runtime::spawn_blocking(move || {
+        let folder = unduh::folder_terpasang(&h);
+        let installer = folder.as_ref().is_some_and(|d| d.join(unduh::INSTALLER).exists());
+        let bisa = folder.as_ref().is_some_and(|d| {
+            klien::folder_versi().is_some_and(|akar| d.parent().is_some_and(|p| klien::sama_jalur(p, &akar)))
+                && !klien::adalah_reparse(d)
+        });
+        let dipakai = folder.as_ref().is_some_and(|d| bisa && !installer && !launcher::proses_dalam_folder(d).is_empty());
+        (folder.is_some(), installer, bisa, dipakai)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let aksi = unduh::aksi_live(terpasang, installer, bisa_ditulis, dipakai, (!unduhan.is_empty()).then_some(unduhan.as_str()), &live);
+    Ok(CekLive { live, versi, aksi: aksi.nama(), unduhan })
 }
 
 #[tauri::command]
@@ -3213,6 +3288,9 @@ fn klien_path(state: State<AppState>) -> String {
 fn set_klien_path(state: State<AppState>, path: String) -> Result<(), String> {
     let mut s = state.store.lock().unwrap_or_else(|e| e.into_inner());
     s.klien_path = path.trim().to_string();
+    if s.klien_path.is_empty() {
+        s.versi_alih = None;
+    }
     s.save()
 }
 
@@ -3433,6 +3511,7 @@ async fn luncurkan(
     game_name: Option<String>,
     icon_url: Option<String>,
     fps_sekali: Option<u32>,
+    ganti: Option<bool>,
 ) -> Result<String, String> {
     let tujuan = pantau::Tujuan {
         place_id,
@@ -3445,10 +3524,38 @@ async fn luncurkan(
         icon_url,
         fps_sekali: hemat::fps_sekali_sah(fps_sekali),
     };
-    luncurkan_terlacak(&state.konteks(), id, tujuan).await
+    luncurkan_terlacak_ganti(&state.konteks(), id, tujuan, ganti.unwrap_or(false)).await
+}
+
+fn jumlah_klien_lain(klien: &[launcher::KlienProses], btid: u64) -> usize {
+    klien.iter().filter(|x| x.btid == 0 || x.btid != btid).count()
+}
+
+fn tolak_tanpa_multi(multi: bool, ganti: bool, lain: usize) -> bool {
+    !multi && !ganti && lain > 0
+}
+
+fn pesan_tanpa_multi(alias: &str) -> String {
+    format!("Another Roblox client is open and multi-instance is off, so launching {alias} would close it. Turn multi-instance on, or close the other client first.")
+}
+
+fn cek_klien_lain(klien: &[launcher::KlienProses], btid: u64, multi: bool, ganti: bool, alias: &str) -> Result<(), String> {
+    if btid != 0 && klien.iter().any(|x| x.btid == btid) {
+        return Err(format!(
+            "{alias} already has a Roblox client open. A second one would sign it out of the first; close that client first."
+        ));
+    }
+    if tolak_tanpa_multi(multi, ganti, jumlah_klien_lain(klien, btid)) {
+        return Err(pesan_tanpa_multi(alias));
+    }
+    Ok(())
 }
 
 async fn luncurkan_terlacak(k: &Konteks<'_>, id: String, t: pantau::Tujuan) -> Result<String, String> {
+    luncurkan_terlacak_ganti(k, id, t, false).await
+}
+
+async fn luncurkan_terlacak_ganti(k: &Konteks<'_>, id: String, t: pantau::Tujuan, ganti: bool) -> Result<String, String> {
     if k.pelacak.ditahan(&id) {
         return Err("This account is being deleted, so it can't be launched.".into());
     }
@@ -3458,11 +3565,7 @@ async fn luncurkan_terlacak(k: &Konteks<'_>, id: String, t: pantau::Tujuan) -> R
         let a = s.find(&id).ok_or("Account not found.")?;
         (!s.proteksi_sesi_mati && multi, a.browser_tracker_id, a.alias.clone(), a.user_id)
     };
-    if btid != 0 && launcher::klien_terperinci().iter().any(|x| x.btid == btid) {
-        return Err(format!(
-            "{alias} already has a Roblox client open. A second one would sign it out of the first; close that client first."
-        ));
-    }
+    cek_klien_lain(&launcher::klien_terperinci(), btid, multi, ganti, &alias)?;
     let sejak = pantau::kini();
     let pesan = luncurkan_inti_fps(
         k.store,
@@ -3929,7 +4032,8 @@ fn jalankan_pantau(k: &Konteks<'_>, sampai: Option<std::time::Instant>) {
         if k.pelacak.jumlah_diikuti() > 0 {
             let proses: Vec<(u32, u64)> = launcher::klien_terperinci().into_iter().map(|x| (x.pid, x.btid)).collect();
             let macet = jendela::pid_macet();
-            let rejoin = k.pelacak.periksa(&proses, &macet, dir.as_deref());
+            let multi = k.singleton.lock().unwrap_or_else(|e| e.into_inner()).aktif();
+            let rejoin = k.pelacak.periksa(&proses, &macet, dir.as_deref(), multi);
             if sampai.is_none() {
                 catat_server_terakhir(k.store, &k.pelacak.server_terkini());
             }
@@ -4135,6 +4239,8 @@ fn jalankan_pantau(k: &Konteks<'_>, sampai: Option<std::time::Instant>) {
     }
 }
 
+const PESAN_TANPA_KLIEN: &str = "No installed Roblox version was found, and CAM couldn't check the latest one (no network connection?). Check your connection and try again; CAM then downloads it.";
+
 #[allow(clippy::too_many_arguments)]
 async fn luncurkan_inti_fps(
     store: &Mutex<Store>,
@@ -4177,28 +4283,36 @@ async fn luncurkan_inti_fps(
         )
     };
 
-    let klien = if klien.trim().is_empty() {
-        let alih = store.lock().unwrap_or_else(|e| e.into_inner()).versi_alih.clone();
-        launcher::exe_klien("")
-            .and_then(|auto| launcher::pilih_alih(&auto, alih.as_ref(), |p| std::path::Path::new(p).exists()))
-            .unwrap_or(klien)
-    } else {
+    let versi_dipin = !klien.trim().is_empty();
+    let klien = if versi_dipin {
         klien
+    } else {
+        let live = unduh::versi_live_lengkap().await;
+        if let Some((hash, versi)) = &live {
+            if !unduh::terpasang(hash) {
+                return Err(unduh::minta_unduhan_live(hash, versi));
+            }
+        }
+        let auto = launcher::exe_klien("").ok_or(PESAN_TANPA_KLIEN)?;
+        let mut s = store.lock().unwrap_or_else(|e| e.into_inner());
+        if live.is_some() {
+            if s.versi_alih.take().is_some() {
+                let _ = s.save();
+            }
+            auto
+        } else {
+            launcher::pilih_alih(&auto, s.versi_alih.as_ref(), |p| std::path::Path::new(p).exists()).unwrap_or(auto)
+        }
     };
 
-    let versi_dipin = !store.lock().unwrap_or_else(|e| e.into_inner()).klien_path.trim().is_empty();
-    let ada_klien = !launcher::klien_terperinci().is_empty();
-    if ada_klien && !versi_dipin {
+    let folder_exe = std::path::Path::new(&klien).parent().map(std::path::Path::to_path_buf);
+    if folder_exe.as_ref().is_some_and(|d| d.join(unduh::INSTALLER).exists()) && !launcher::klien_terperinci().is_empty() {
+        let nama = folder_exe.as_ref().and_then(|d| d.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         let live = unduh::versi_live().await;
-        if unduh::tahan_update(ada_klien, versi_dipin, live.as_deref(), unduh::terpasang) {
+        if unduh::tahan_update(true, live.as_deref(), &nama, true) {
             return Err(unduh::PESAN_TAHAN_UPDATE.into());
         }
     }
-    let resmi = {
-        let langsung = hemat_akun || !argumen.is_empty();
-        let live = if langsung && !versi_dipin { unduh::versi_live().await } else { None };
-        unduh::lewat_peluncur_resmi(versi_dipin, langsung, live.as_deref(), unduh::terpasang)
-    };
 
     let ticket = roblox::auth_ticket(&cookie).await?;
 
@@ -4259,7 +4373,7 @@ async fn luncurkan_inti_fps(
         }
     };
 
-    if harus_akhiri_tray(resmi) {
+    if harus_akhiri_tray() {
         launcher::akhiri_tray_diam();
     }
 
@@ -4308,9 +4422,6 @@ async fn luncurkan_inti_fps(
     let mut peringatan_hemat: Option<String> = None;
     let exe_pilihan = if klien.is_empty() { None } else { Some(klien.as_str()) };
     let hasil_luncur: Result<(), String> = (|| {
-    if resmi {
-        return launcher::luncurkan(&ticket, &tujuan, btid, None, &[]);
-    }
     match (hemat_akun, launcher::exe_klien(&klien)) {
         (true, Some(exe)) => {
             let dibuat = launcher::luncurkan_terbatas(
@@ -4397,9 +4508,6 @@ async fn luncurkan_inti_fps(
     }
 
     let mut catatan: Vec<String> = Vec::new();
-    if resmi {
-        catatan.push(format!("Note: {}", unduh::PESAN_PELUNCUR_RESMI));
-    }
     if let Some(w) = peringatan_hemat {
         catatan.push(format!("Warning: {w}."));
     }
@@ -4452,40 +4560,89 @@ async fn server_sepi(place_id: u64, n: u32) -> Result<Vec<String>, String> {
     Ok(bagi_server_sepi(&servers, n as usize))
 }
 
-fn pilih_server_muat(servers: &[roblox::ServerInfo], n: u32) -> Option<String> {
-    let terpenuh = |sisa: u32| {
-        servers
-            .iter()
-            .filter(|s| pantau::adalah_uuid(&s.job_id) && s.max_players > 0)
-            .filter(|s| s.playing + n + sisa <= s.max_players)
-            .max_by_key(|s| s.playing)
-    };
-    terpenuh(1).or_else(|| terpenuh(0)).map(|s| s.job_id.clone())
+const BATAS_CEK_BERSAMA: usize = 5;
+const JEDA_CEK_BERSAMA_MS: u64 = 300;
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+struct PilihanBersama {
+    job_id: Option<String>,
+    slot: u32,
+    kapasitas: u32,
+    alasan: &'static str,
+    terverifikasi: bool,
+}
+
+fn kapasitas_daftar(servers: &[roblox::ServerInfo]) -> u32 {
+    servers.iter().map(|s| s.max_players).max().unwrap_or(0)
+}
+
+fn urutkan_calon<'a>(servers: &'a [roblox::ServerInfo], minimal: u32, kecuali: &[String]) -> Vec<&'a roblox::ServerInfo> {
+    let fps = |s: &roblox::ServerInfo| if s.fps.is_finite() { s.fps } else { 0.0 };
+    let mut c: Vec<&roblox::ServerInfo> = servers
+        .iter()
+        .filter(|s| pantau::adalah_uuid(&s.job_id) && s.max_players > 0 && s.playing < s.max_players)
+        .filter(|s| s.max_players - s.playing >= minimal.max(1))
+        .filter(|s| !kecuali.iter().any(|k| k.eq_ignore_ascii_case(&s.job_id)))
+        .collect();
+    c.sort_by(|a, b| {
+        (b.max_players - b.playing)
+            .cmp(&(a.max_players - a.playing))
+            .then(a.playing.cmp(&b.playing))
+            .then(fps(b).total_cmp(&fps(a)))
+    });
+    c
+}
+
+fn rencana_bersama<'a>(servers: &'a [roblox::ServerInfo], n: u32, kapasitas: u32, kecuali: &[String]) -> Vec<(&'a roblox::ServerInfo, u32, &'static str)> {
+    let kecil = kapasitas > 0 && n >= kapasitas;
+    let mut hasil: Vec<(&roblox::ServerInfo, u32, &'static str)> = urutkan_calon(servers, n, kecuali).into_iter().map(|s| (s, n, "dipilih")).collect();
+    for s in urutkan_calon(servers, 2, kecuali) {
+        if !hasil.iter().any(|(x, _, _)| x.job_id == s.job_id) {
+            hasil.push((s, (s.max_players - s.playing).min(n), if kecil { "kapasitas_kecil" } else { "sebagian" }));
+        }
+    }
+    hasil
+}
+
+fn putuskan_cek(status: &[i64]) -> Option<(usize, bool)> {
+    status.iter().position(|&s| s == 2).map(|i| (i, true)).or_else(|| status.iter().position(|&s| s == -1).map(|i| (i, false)))
 }
 
 #[tauri::command]
-async fn pilih_server_bersama(state: State<'_, AppState>, id: String, place_id: u64, n: u32) -> Result<Option<String>, String> {
+async fn pilih_server_bersama(state: State<'_, AppState>, id: String, place_id: u64, n: u32, kecuali: Option<Vec<String>>) -> Result<PilihanBersama, String> {
     let cookie = {
         let s = state.store.lock().unwrap_or_else(|e| e.into_inner());
         store::decrypt(&s.find(&id).ok_or("Account not found.")?.cookie_enc)?
     };
-    pilih_server_dengan(&cookie, place_id, n).await
+    pilih_server_dengan(&cookie, place_id, n, &kecuali.unwrap_or_default()).await
 }
 
-async fn pilih_server_dengan(cookie: &str, place_id: u64, n: u32) -> Result<Option<String>, String> {
-    let mut kursor = String::new();
-    for _ in 0..5 {
-        let (servers, lanjut) = roblox::daftar_server_urut(place_id, &kursor, true, true, Some(cookie)).await?;
-        if let Some(j) = pilih_server_muat(&servers, n) {
-            return Ok(Some(j));
+async fn pilih_server_dengan(cookie: &str, place_id: u64, n: u32, kecuali: &[String]) -> Result<PilihanBersama, String> {
+    let (servers, _) = roblox::daftar_server_urut(place_id, "", false, true, Some(cookie)).await?;
+    let kapasitas = match kapasitas_daftar(&servers) {
+        0 => roblox::kapasitas_game(place_id).await,
+        k => k,
+    };
+    let kecil = kapasitas > 0 && n >= kapasitas;
+    let calon = rencana_bersama(&servers, n, kapasitas, kecuali);
+    let mut status = Vec::new();
+    for (i, (s, _, _)) in calon.iter().take(BATAS_CEK_BERSAMA).enumerate() {
+        if i > 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(JEDA_CEK_BERSAMA_MS)).await;
         }
-        if lanjut.is_empty() {
+        let st = roblox::info_server(cookie, place_id, &s.job_id).await.status;
+        status.push(st);
+        if st == 2 {
             break;
         }
-        kursor = lanjut;
     }
-    let (servers, _) = roblox::daftar_server_urut(place_id, "", false, true, Some(cookie)).await?;
-    Ok(pilih_server_muat(&servers, n))
+    Ok(match putuskan_cek(&status) {
+        Some((i, terverifikasi)) => {
+            let (s, slot, alasan) = &calon[i];
+            PilihanBersama { job_id: Some(s.job_id.clone()), slot: *slot, kapasitas, alasan, terverifikasi }
+        }
+        None => PilihanBersama { job_id: None, slot: 0, kapasitas, alasan: if kecil { "kapasitas_kecil" } else { "tidak_ada" }, terverifikasi: false },
+    })
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -5130,6 +5287,7 @@ async fn wilayah_server_banyak(
 struct PeriksaServer {
     bisa: bool,
     pesan: String,
+    status: i64,
     versi: i64,
 }
 
@@ -5152,6 +5310,7 @@ async fn periksa_server(
     let (kode, pesan) = (info.status, info.pesan);
     Ok(PeriksaServer {
         bisa: kode == 2,
+        status: kode,
         versi: info.versi,
         pesan: match kode {
             2 => String::new(),
@@ -5254,6 +5413,8 @@ fn main() {
                 let h = app.handle().clone();
                 let _ = std::thread::Builder::new().name("cam-sisa".into()).spawn(move || {
                     let mut tanpa = std::collections::HashMap::new();
+                    let mut pengamat = sisa::PengamatTray::default();
+                    unduh::bersihkan_semua_sisa();
                     loop {
                         std::thread::sleep(std::time::Duration::from_secs(10));
                         for (pid, btid) in sisa::periksa(&mut tanpa, pantau::kini()) {
@@ -5271,6 +5432,10 @@ fn main() {
                                 "info",
                             );
                         }
+                        let (tray, lain) = launcher::tray_dan_lainnya();
+                        let antrean = h.state::<AppState>().pelacak.antrean_ui.load(std::sync::atomic::Ordering::SeqCst);
+                        let pilihan = pengamat.amati(pantau::kini(), &tray, &lain, launcher::luncur_terakhir(), antrean);
+                        launcher::akhiri_tray_latar(&pilihan);
                     }
                 });
             }
@@ -5513,6 +5678,7 @@ fn main() {
             versi_roblox_terbaru,
             periksa_versi_roblox,
             unduh_versi_roblox,
+            cek_versi_live,
             pembaruan::cek_update,
             pembaruan::pasang_update,
             pembaruan::status_update,

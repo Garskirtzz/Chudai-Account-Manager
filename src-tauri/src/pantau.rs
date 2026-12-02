@@ -214,6 +214,9 @@ pub fn baru_baru_ini(waktu: &mut VecDeque<i64>, kini: i64) -> usize {
 
 pub fn galat_sementara(e: &str) -> bool {
     let e = e.to_ascii_lowercase();
+    if e.starts_with("roblox has an update (") {
+        return true;
+    }
     let tetap = ["cookie", "401", "403", "not found", "already has a roblox client", "no game selected", "banned", "human check"];
     if tetap.iter().any(|m| e.contains(m)) {
         return false;
@@ -702,9 +705,10 @@ impl Pelacak {
         true
     }
 
-    pub fn periksa(&self, proses: &[(u32, u64)], macet: &[u32], dir_log: Option<&Path>) -> Vec<Rejoin> {
+    pub fn periksa(&self, proses: &[(u32, u64)], macet: &[u32], dir_log: Option<&Path>, multi: bool) -> Vec<Rejoin> {
         let t = kini();
         let mut hasil = Vec::new();
+        let mut diganti: Vec<String> = Vec::new();
         let mut k = kunci(&self.klien);
         for x in k.iter_mut().filter(|x| !x.selesai) {
             let hidup_pid = x.pid.filter(|p| proses.iter().any(|(q, _)| q == p));
@@ -757,6 +761,9 @@ impl Pelacak {
             let batas = if x.fakta.job.is_none() && !pasti { BATAS_REBIND_DTK } else { BATAS_HILANG_DTK };
             if m.is_none() && hilang >= batas {
                 x.selesai = true;
+                if x.fakta.diganti {
+                    diganti.push(x.alias.clone());
+                }
                 continue;
             }
             let Some(m) = m else { continue };
@@ -784,7 +791,23 @@ impl Pelacak {
             });
         }
         k.retain(|x| !x.selesai);
+        drop(k);
+        for alias in diganti {
+            let (teks, jenis) = pesan_diganti(&alias, multi);
+            self.catat(teks, jenis);
+        }
         hasil
+    }
+}
+
+pub fn pesan_diganti(alias: &str, multi: bool) -> (String, &'static str) {
+    if multi {
+        (
+            format!("{alias}'s Roblox client was closed by a newer Roblox client although multi-instance is on. Roblox may have changed its single-instance lock; please report this with Copy diagnostics."),
+            "salah",
+        )
+    } else {
+        (format!("{alias}'s Roblox client was closed because another Roblox client opened while multi-instance is off."), "info")
     }
 }
 

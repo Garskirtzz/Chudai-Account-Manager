@@ -23,6 +23,11 @@ export function Konfirmasi() {
     tutup()
     void aksi?.()
   }
+  const lain = () => {
+    const aksi = k?.aksiLain
+    tutup()
+    void aksi?.()
+  }
   const Ikon = k?.bahaya ? AlertTriangle : HelpCircle
   return (
     <Dialog open={!!k} onOpenChange={(o) => { if (!o) batal() }}>
@@ -44,6 +49,7 @@ export function Konfirmasi() {
         </div>
         <DialogFooter>
           <Button data-batal variant="ghost" size="md" onClick={batal}>Cancel</Button>
+          {k?.labelLain ? <Button data-aksi-lain variant="secondary" size="md" onClick={lain}>{k.labelLain}</Button> : null}
           <Button variant={k?.bahaya ? 'danger' : 'primary'} size="md" onClick={ya}>{k?.labelYa || 'Continue'}</Button>
         </DialogFooter>
       </DialogContent>

@@ -48,7 +48,7 @@ export function VersiPage() {
     try {
       await api.setKlienPath(path)
       setDipakai(path)
-      beriTahu(path ? 'This version will be used for launching.' : 'Back to following the Roblox protocol.', 'benar')
+      beriTahu(path ? 'This version will be used for launching.' : 'Back to Automatic: the latest Roblox version.', 'benar')
     } catch (e) {
       beriTahu(String(e), 'salah')
     }
@@ -111,8 +111,9 @@ export function VersiPage() {
     e.preventDefault()
     daftarRadio[j]?.focus()
   }
-  const adaSaatIni = bawaan.some((k) => k.protokol)
-  const lama = adaSaatIni ? bawaan.filter((k) => !k.protokol && k.path !== dipakai) : []
+  const adaSaatIni = bawaan.some((k) => k.protokol || k.live)
+  const lama = adaSaatIni ? bawaan.filter((k) => !k.protokol && !k.live && !k.mungkin_live && k.path !== dipakai) : []
+  const adaDijaga = adaSaatIni && bawaan.some((k) => k.mungkin_live)
   const mbLama = lama.reduce((n, k) => n + (k.ukuran_mb || 0), 0)
   const kustom = daftar.filter((k) => !k.bawaan)
 
@@ -131,11 +132,12 @@ export function VersiPage() {
           <section aria-label="Client used for launching">
             <h2 className="mb-2 text-md font-semibold text-content-primary">Client used for launching</h2>
             <div role="radiogroup" aria-label="Client used for launching" onKeyDown={gerakRadio} className="overflow-hidden rounded-lg border border-line-subtle">
-              <BarisPilih aktif={dipakai === ''} tab={tabStop === ''} onFokus={() => setFokusRadio('')} onPilih={() => void pakai('')} judul="Automatic (roblox-player: protocol)" sub="Windows can point the protocol at one version only, and Roblox rewrites it on every update. Pick a version below to pin it." />
+              <BarisPilih aktif={dipakai === ''} tab={tabStop === ''} onFokus={() => setFokusRadio('')} onPilih={() => void pakai('')} judul="Automatic (latest Roblox version)" sub="Launches the latest Roblox version (marked live) directly. When Roblox updates, CAM downloads the new version before the next launch; without a connection, the newest installed version is used. Pick a version below to pin it." />
               {bawaan.length ? bawaan.map((k) => <BarisVersi key={k.path} k={k} aktif={dipakai === k.path} tab={tabStop === k.path} onFokus={() => setFokusRadio(k.path)} onPakai={pakai} onHapus={hapus} onHapusVersi={adaSaatIni ? hapusVersi : null} sibukHapus={sibukHapus} />) : status === 'siap' ? <p className="border-t border-line-subtle px-4 py-2.5 text-sm text-content-muted">No Roblox installation found in the standard folder.</p> : null}
               {kustom.map((k) => <BarisVersi key={k.path} k={k} aktif={dipakai === k.path} tab={tabStop === k.path} onFokus={() => setFokusRadio(k.path)} onPakai={pakai} onHapus={hapus} onHapusVersi={null} sibukHapus={sibukHapus} />)}
             </div>
             {!adaSaatIni && bawaan.length ? <p className="mt-2 text-sm text-content-muted">CAM couldn't tell which Roblox version is current, so old versions can't be deleted here.</p> : null}
+            {adaDijaga ? <p className="mt-2 text-sm text-content-muted">CAM couldn't check the latest Roblox version, so versions newer than the current one are kept: one of them may be the version Automatic launches. Reload when you're online.</p> : null}
             <div className="mt-3 flex flex-wrap items-center gap-3">
               {lama.length ? <TombolHapusLama jumlah={lama.length} mb={mbLama} sibuk={sibukHapus} onHapus={() => void hapusLama()} /> : null}
               <Button size="md" variant="secondary" onClick={() => void tambah()} disabled={sibuk}><FolderPlus className="h-4 w-4" />{sibuk ? 'Choosing…' : 'Add downgraded version…'}</Button>
@@ -156,6 +158,8 @@ export function VersiPage() {
   )
 }
 
+const samaHash = (a: string, b: string) => !!a && a.toLowerCase() === b.toLowerCase()
+
 function Radio({ aktif }: { aktif: boolean }) {
   return <span className={cn('mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full border', aktif ? 'border-accent' : 'border-line-strong')}>{aktif ? <span className="h-2 w-2 rounded-full bg-accent" /> : null}</span>
 }
@@ -171,7 +175,10 @@ function BarisPilih({ aktif, tab, onFokus, onPilih, judul, sub }: { aktif: boole
 
 function BarisVersi({ k, aktif, tab, onFokus, onPakai, onHapus, onHapusVersi, sibukHapus }: { k: Klien; aktif: boolean; tab: boolean; onFokus: () => void; onPakai: (p: string) => void; onHapus: (p: string, diunduh: boolean) => void; onHapusVersi: ((p: string) => void) | null; sibukHapus: boolean }) {
   const [yakin, setYakin] = useYakin()
-  const label = k.bawaan ? (!onHapusVersi ? 'Installed' : k.protokol ? 'Installed · current' : 'Installed · old') : k.diunduh ? 'Downloaded' : 'Added folder'
+  const lama = k.bawaan && !k.protokol && !k.live && !k.mungkin_live && !!onHapusVersi
+  const label = k.bawaan
+    ? ['Installed', onHapusVersi && k.protokol ? 'current' : lama ? 'old' : '', k.live ? 'live' : onHapusVersi && k.mungkin_live ? 'newer' : ''].filter(Boolean).join(' · ')
+    : k.diunduh ? 'Downloaded' : 'Added folder'
   const tombolHapus = (judul: string, aksi: () => void) => (
     <Button size="sm" variant={yakin ? 'danger' : 'ghost'} disabled={sibukHapus} onMouseLeave={() => setYakin(false)} onBlur={() => setYakin(false)} title={judul} aria-label={yakin ? `Confirm: ${judul.toLowerCase()}` : judul} onClick={(e) => { e.stopPropagation(); if (yakin) { setYakin(false); aksi() } else setYakin(true) }}>
       <Trash2 className="h-3.5 w-3.5" />{yakin ? 'Delete files' : null}
@@ -193,13 +200,13 @@ function BarisVersi({ k, aktif, tab, onFokus, onPakai, onHapus, onHapusVersi, si
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-x-2 text-sm">
           <span className="tnum font-semibold text-content-primary">{k.versi || 'Version unreadable'}</span>
-          <span className={k.bawaan && !k.protokol && onHapusVersi ? 'text-warning' : 'text-content-muted'}>{label}</span>
+          <span className={lama ? 'text-warning' : 'text-content-muted'}>{label}</span>
           {k.ukuran_mb > 0 ? <span className="tnum text-content-muted">{k.ukuran_mb} MB</span> : null}
           {!k.ada ? <span className="inline-flex items-center gap-1 text-error"><AlertTriangle className="h-3.5 w-3.5" />Missing</span> : null}
         </p>
         <p className="mt-0.5 break-all font-mono text-xs text-content-muted" title={k.path}>{k.path}</p>
       </div>
-      {k.bawaan && !k.protokol && onHapusVersi ? tombolHapus('Delete this old Roblox version from disk', () => onHapusVersi(k.path)) : null}
+      {lama && onHapusVersi ? tombolHapus('Delete this old Roblox version from disk', () => onHapusVersi(k.path)) : null}
       {!k.bawaan ? (
         k.diunduh ? tombolHapus('Delete this downloaded version from disk', () => onHapus(k.path, true)) : (
           <Button size="sm" variant="ghost" title="Remove from list (the folder is not deleted)" aria-label="Remove from list (the folder is not deleted)" onClick={(e) => { e.stopPropagation(); onHapus(k.path, false) }}><Trash2 className="h-3.5 w-3.5" /></Button>
@@ -239,7 +246,7 @@ function ArgumenBawaan() {
     <section aria-label="Launch arguments">
       <h2 className="mb-2 text-md font-semibold text-content-primary">Launch arguments</h2>
       <input value={teks} onChange={(e) => setTeks(e.target.value)} onBlur={() => void simpan()} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setTeks(nilai) }} placeholder="None" aria-label="Default launch arguments" spellCheck={false} className="h-9 w-full rounded-md border border-line bg-app/40 px-3 font-mono text-sm text-content-primary placeholder:font-sans placeholder:text-content-muted focus:border-accent/60 focus:outline-none" />
-      <p className="mt-1.5 text-sm leading-relaxed text-content-muted">Added after the launch link for every account that has none of its own (account details). With arguments, RobloxPlayerBeta.exe is started directly: the newest installed version when Automatic is selected. Quotes and &amp; | &lt; &gt; ^ aren't allowed.</p>
+      <p className="mt-1.5 text-sm leading-relaxed text-content-muted">Added after the launch link for every account that has none of its own (account details). RobloxPlayerBeta.exe is always started directly, so they apply with Automatic too. Quotes and &amp; | &lt; &gt; ^ aren't allowed.</p>
     </section>
   )
 }
@@ -253,6 +260,8 @@ function UnduhVersi({ onSelesai }: { onSelesai: () => void }) {
   const [memeriksa, setMemeriksa] = useState(false)
   const [status, setStatus] = useState<KemajuanUnduh | null>(null)
   const pantau = useRef<number | null>(null)
+  const liveRef = useRef('')
+  useEffect(() => { liveRef.current = terbaru ? terbaru.hash : '' }, [terbaru])
   const berhenti = () => { if (pantau.current) window.clearInterval(pantau.current); pantau.current = null }
 
   const ikuti = useCallback(() => {
@@ -264,10 +273,10 @@ function UnduhVersi({ onSelesai }: { onSelesai: () => void }) {
         if (!s.aktif) {
           berhenti()
           if (s.hasil) {
-            beriTahu(`Downloaded ${s.versi}. Select it in the list above to launch with it.`, 'benar')
+            beriTahu(samaHash(s.versi, liveRef.current) ? `Installed ${s.versi}. Automatic launches it.` : `Installed ${s.versi}. Pick it under Installed versions to launch with it.`, 'benar')
             onSelesai()
-            setTerbaru((t) => (t && t.hash === s.versi ? { ...t, terpasang: true } : t))
-            setCek((c) => (c && c.hash === s.versi ? { ...c, terpasang: true } : c))
+            setTerbaru((t) => (t && samaHash(t.hash, s.versi) ? { ...t, terpasang: true } : t))
+            setCek((c) => (c && samaHash(c.hash, s.versi) ? { ...c, terpasang: true } : c))
           } else if (s.galat) {
             beriTahu(`Download of ${s.versi} stopped: ${s.galat}`, 'salah')
           }
@@ -328,7 +337,7 @@ function UnduhVersi({ onSelesai }: { onSelesai: () => void }) {
           ) : (
             <>
               <span className="min-w-0 flex-1 text-sm"><span className="tnum font-semibold text-content-primary">{terbaru.versi}</span><span className="ml-2 break-all font-mono text-xs text-content-muted">{terbaru.hash}, {mbB(terbaru.ukuran)}</span></span>
-              {terbaru.terpasang ? <span className="text-sm text-success">Downloaded</span> : <Button size="sm" variant="secondary" onClick={() => void unduh(terbaru.hash)} disabled={aktif}><Download className="h-3.5 w-3.5" />Download</Button>}
+              {terbaru.terpasang ? <span className="text-sm text-success">Installed</span> : <Button size="sm" variant="secondary" onClick={() => void unduh(terbaru.hash)} disabled={aktif}><Download className="h-3.5 w-3.5" />Download</Button>}
             </>
           )}
         </div>
@@ -341,7 +350,7 @@ function UnduhVersi({ onSelesai }: { onSelesai: () => void }) {
           <div className="flex flex-wrap items-center gap-3 border-t border-line-subtle px-4 py-3">
             <span className="w-28 shrink-0" />
             <span className="min-w-0 flex-1 break-all text-sm text-success">{cek.hash} exists on the Roblox CDN: {cek.paket} packages, {mbB(cek.ukuran)}.</span>
-            {cek.terpasang ? <span className="text-sm text-success">Downloaded</span> : <Button size="sm" variant="secondary" onClick={() => void unduh(cek.hash)} disabled={aktif}><Download className="h-3.5 w-3.5" />Download</Button>}
+            {cek.terpasang ? <span className="text-sm text-success">Installed</span> : <Button size="sm" variant="secondary" onClick={() => void unduh(cek.hash)} disabled={aktif}><Download className="h-3.5 w-3.5" />Download</Button>}
           </div>
         ) : null}
         {aktif && status ? (
@@ -357,6 +366,7 @@ function UnduhVersi({ onSelesai }: { onSelesai: () => void }) {
         {!aktif && status?.galat ? <p className="border-t border-line-subtle px-4 py-2.5 text-sm text-error">{status.versi}: {status.galat}</p> : null}
         {!aktif && status?.dilewati?.length ? <p className="border-t border-line-subtle px-4 py-2.5 text-sm text-warning">Roblox added packages this app does not know yet, so they were not installed: {status.dilewati.join(', ')}. That version may not start.</p> : null}
       </div>
+      <p className="mt-2 text-sm leading-relaxed text-content-muted">Versions are installed in Roblox's own Versions folder, as Roblox's installer does. The latest version also gets Roblox's installer file, which some executors need; older versions don't, so they never update themselves.</p>
       <p className="mt-2 text-sm leading-relaxed text-content-muted">Every package is checked against Roblox's own manifest (size and MD5) before it is unpacked. Since March 2026 Roblox no longer publishes the hashes of older versions, so paste the one your executor lists. Very old versions are refused when joining a game.</p>
     </section>
   )

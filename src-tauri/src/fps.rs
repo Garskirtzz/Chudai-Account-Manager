@@ -1,25 +1,30 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 fn folder_versi() -> Option<PathBuf> {
-    let mut dir = dirs::data_local_dir()?;
-    dir.push("Roblox");
-    dir.push("Versions");
-
-    let mut kandidat: Option<(std::time::SystemTime, PathBuf)> = None;
-    for e in std::fs::read_dir(&dir).ok()?.flatten() {
-        let p = e.path();
-        if !p.join("RobloxPlayerBeta.exe").exists() {
-            continue;
-        }
-        let waktu = e
-            .metadata()
-            .and_then(|m| m.modified())
-            .unwrap_or(std::time::SystemTime::UNIX_EPOCH);
-        if kandidat.as_ref().map_or(true, |(t, _)| waktu > *t) {
-            kandidat = Some((waktu, p));
+    let live = crate::unduh::live_terakhir().and_then(|h| crate::unduh::folder_terpasang(&h));
+    let proto = crate::klien::exe_protokol()
+        .filter(|e| e.file_name().is_some_and(|n| n.eq_ignore_ascii_case("RobloxPlayerBeta.exe")) && e.exists())
+        .and_then(|e| e.parent().map(Path::to_path_buf));
+    let mut kandidat = Vec::new();
+    if let Some(dir) = crate::klien::folder_versi() {
+        for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let p = e.path();
+            if !nama_versi(&e.file_name().to_string_lossy()) || !p.join("RobloxPlayerBeta.exe").exists() {
+                continue;
+            }
+            let waktu = e.metadata().and_then(|m| m.modified()).unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+            kandidat.push((waktu, p));
         }
     }
-    kandidat.map(|(_, p)| p)
+    pilih_folder(live, proto, kandidat)
+}
+
+fn nama_versi(nama: &str) -> bool {
+    nama.to_ascii_lowercase().starts_with("version-")
+}
+
+fn pilih_folder(live: Option<PathBuf>, proto: Option<PathBuf>, kandidat: Vec<(std::time::SystemTime, PathBuf)>) -> Option<PathBuf> {
+    live.or(proto).or_else(|| kandidat.into_iter().max_by_key(|(t, _)| *t).map(|(_, p)| p))
 }
 
 pub(crate) fn berkas_setting(klien_path: &str) -> Option<PathBuf> {

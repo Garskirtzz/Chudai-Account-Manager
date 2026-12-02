@@ -12,6 +12,8 @@ pub struct Klien {
     pub ada: bool,
     pub ukuran_mb: u64,
     pub protokol: bool,
+    pub live: bool,
+    pub mungkin_live: bool,
 }
 
 #[link(name = "version")]
@@ -146,7 +148,7 @@ pub fn exe_protokol() -> Option<PathBuf> {
     None
 }
 
-fn sama_jalur(a: &Path, b: &Path) -> bool {
+pub fn sama_jalur(a: &Path, b: &Path) -> bool {
     let kanon = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()).to_string_lossy().to_lowercase();
     a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase() || kanon(a) == kanon(b)
 }
@@ -193,6 +195,8 @@ fn buat(exe: &Path, bawaan: bool) -> Klien {
         ada: exe.exists(),
         ukuran_mb: exe.parent().map_or(0, |d| ukuran_folder(d) / (1024 * 1024)),
         protokol: false,
+        live: false,
+        mungkin_live: false,
     }
 }
 
@@ -216,25 +220,76 @@ pub fn terpasang() -> Vec<Klien> {
     hasil
 }
 
-pub fn semua(kustom: &[String]) -> Vec<Klien> {
-    let mut hasil = terpasang();
-    for p in kustom {
-        let exe = PathBuf::from(p);
-        hasil.push(buat(&exe, false));
+pub fn semua(kustom: &[String], live: Option<&str>, live_pasti: bool) -> Vec<Klien> {
+    let mut hasil = gabung(terpasang(), kustom, |p| buat(Path::new(p), false));
+    tandai_live(&mut hasil, live);
+    if !live_pasti {
+        let exe_live = live.and_then(|h| folder_versi().map(|d| d.join(h).join("RobloxPlayerBeta.exe"))).filter(|p| p.exists());
+        let proto = exe_protokol();
+        if proto.is_some() || exe_live.is_some() {
+            tandai_mungkin_live(&mut hasil, &versi_patokan(proto.as_deref(), exe_live.as_deref()));
+        }
     }
     hasil
 }
 
+fn versi_patokan(proto: Option<&Path>, live: Option<&Path>) -> Vec<String> {
+    [proto, live].into_iter().flatten().map(versi_file).collect()
+}
+
+fn angka_versi(v: &str) -> Option<Vec<u64>> {
+    let t = v.trim();
+    if t.is_empty() {
+        return None;
+    }
+    t.split('.').map(|x| x.trim().parse().ok()).collect()
+}
+
+pub fn mungkin_live(versi: &str, patokan: &[String]) -> bool {
+    let Some(v) = angka_versi(versi) else { return true };
+    patokan.iter().filter_map(|p| angka_versi(p)).max().is_none_or(|t| v >= t)
+}
+
+pub fn tandai_mungkin_live(daftar: &mut [Klien], patokan: &[String]) {
+    for k in daftar {
+        k.mungkin_live = k.bawaan && !k.protokol && !k.live && mungkin_live(&k.versi, patokan);
+    }
+}
+
+pub fn jaga_mungkin_live(live_pasti: bool, versi: &str, patokan: &[String]) -> Result<(), String> {
+    if !live_pasti && mungkin_live(versi, patokan) {
+        return Err(PESAN_MUNGKIN_LIVE.into());
+    }
+    Ok(())
+}
+
+pub const PESAN_MUNGKIN_LIVE: &str = "CAM couldn't check the latest Roblox version, and this version isn't older than the current one, so it may be the version Automatic launches. It was kept; try again when you're online.";
+
+fn gabung(mut hasil: Vec<Klien>, kustom: &[String], buat: impl Fn(&str) -> Klien) -> Vec<Klien> {
+    for p in kustom {
+        if !hasil.iter().any(|k| sama_jalur(Path::new(&k.path), Path::new(p))) {
+            hasil.push(buat(p));
+        }
+    }
+    hasil
+}
+
+pub fn tandai_live(daftar: &mut [Klien], live: Option<&str>) {
+    for k in daftar {
+        k.live = live.is_some_and(|l| k.folder.eq_ignore_ascii_case(l));
+    }
+}
+
 pub fn milik_unduhan(folder: &Path) -> bool {
-    let induk = crate::unduh::folder_induk();
+    let induk = crate::unduh::folder_lama();
     let a: Vec<String> = induk.components().map(|c| c.as_os_str().to_string_lossy().to_lowercase()).collect();
     let b: Vec<String> = folder.components().map(|c| c.as_os_str().to_string_lossy().to_lowercase()).collect();
     b.len() == a.len() + 1 && b.starts_with(&a)
 }
 
-const AWALAN_HAPUS: &str = "_cam-hapus-";
+pub const AWALAN_HAPUS: &str = "_cam-hapus-";
 
-pub fn boleh_dihapus(folder: &Path, induk: &Path, protokol: Option<&Path>) -> Result<(), String> {
+pub fn boleh_dihapus(folder: &Path, induk: &Path, protokol: Option<&Path>, live: Option<&Path>) -> Result<(), String> {
     let a: Vec<String> = induk.components().map(|c| c.as_os_str().to_string_lossy().to_lowercase()).collect();
     let b: Vec<String> = folder.components().map(|c| c.as_os_str().to_string_lossy().to_lowercase()).collect();
     if !(b.len() == a.len() + 1 && b.starts_with(&a)) {
@@ -246,17 +301,29 @@ pub fn boleh_dihapus(folder: &Path, induk: &Path, protokol: Option<&Path>) -> Re
     if protokol.is_some_and(|p| p.parent().is_some_and(|d| sama_jalur(d, folder))) {
         return Err("That is the current Roblox version (the one Roblox itself opens). It can't be deleted here.".into());
     }
+    if live.is_some_and(|p| p.parent().is_some_and(|d| sama_jalur(d, folder))) {
+        return Err("That is the latest Roblox version, which Automatic launches. It can't be deleted here.".into());
+    }
     Ok(())
 }
 
-pub fn hapus_terpasang(exe: &Path) -> Result<u64, String> {
+pub fn exe_live_terpasang() -> Option<PathBuf> {
+    let exe = folder_versi()?.join(crate::unduh::live_terakhir()?).join("RobloxPlayerBeta.exe");
+    exe.exists().then_some(exe)
+}
+
+pub fn hapus_terpasang(exe: &Path, live_pasti: bool) -> Result<u64, String> {
     let induk = folder_versi().ok_or("Roblox's Versions folder was not found.")?;
     let folder = exe.parent().ok_or("Invalid version path.")?.to_path_buf();
     if !folder.join("RobloxPlayerBeta.exe").exists() {
         return Err("That folder has no RobloxPlayerBeta.exe; it was left alone.".into());
     }
-    let proto = exe_protokol().ok_or("CAM couldn't determine the current Roblox version, so nothing was deleted. Launch Roblox once, then try again.")?;
-    boleh_dihapus(&folder, &induk, Some(&proto))?;
+    let (proto, live) = (exe_protokol(), exe_live_terpasang());
+    if proto.is_none() && live.is_none() {
+        return Err("CAM couldn't determine the current Roblox version, so nothing was deleted. Launch Roblox once, then try again.".into());
+    }
+    boleh_dihapus(&folder, &induk, proto.as_deref(), live.as_deref())?;
+    jaga_mungkin_live(live_pasti, &versi_file(&folder.join("RobloxPlayerBeta.exe")), &versi_patokan(proto.as_deref(), live.as_deref()))?;
     if adalah_reparse(&folder) || adalah_reparse(&induk) {
         return Err("That version folder is a link to another location; CAM leaves it alone.".into());
     }
@@ -270,6 +337,36 @@ pub fn hapus_terpasang(exe: &Path) -> Result<u64, String> {
     std::fs::rename(&folder, &sementara).map_err(|e| format!("Windows is still using files in that version ({e}). Close Roblox and try again."))?;
     std::fs::remove_dir_all(&sementara).map_err(|e| format!("The version was removed from the list, but some files could not be deleted yet ({e}). CAM retries on the next delete."))?;
     Ok(ukuran)
+}
+
+fn folder_studio(folder: &Path) -> bool {
+    std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|e| e.file_name().to_string_lossy().to_ascii_lowercase().starts_with("robloxstudio"))
+}
+
+pub fn singkirkan_rusak(folder: &Path, induk: &Path) -> Result<(), String> {
+    boleh_dihapus(folder, induk, None, None)?;
+    if folder.join("RobloxPlayerBeta.exe").exists() {
+        return Err("That version folder still has RobloxPlayerBeta.exe, so CAM left it alone.".into());
+    }
+    if adalah_reparse(folder) || adalah_reparse(induk) {
+        return Err("That version folder is a link to another location; CAM leaves it alone.".into());
+    }
+    if folder_studio(folder) {
+        return Err("That folder belongs to Roblox Studio; CAM leaves it alone.".into());
+    }
+    if !crate::launcher::proses_dalam_folder(folder).is_empty() {
+        return Err("A Roblox process from that version is still running (a game or Roblox's tray process). Close it first.".into());
+    }
+    bersihkan_sisa(induk);
+    let nama = folder.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let sementara = induk.join(format!("{AWALAN_HAPUS}{nama}"));
+    std::fs::rename(folder, &sementara).map_err(|e| format!("Windows is still using files in that version ({e}). Close Roblox and try again."))?;
+    let _ = std::fs::remove_dir_all(&sementara);
+    Ok(())
 }
 
 fn bersihkan_sisa(induk: &Path) {

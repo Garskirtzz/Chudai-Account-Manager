@@ -27,4 +27,38 @@ pub fn periksa(tanpa: &mut HashMap<u32, i64>, kini: i64) -> Vec<(u32, u64)> {
     }
     hasil
 }
+
+pub const TRAY_DIAM_DTK: i64 = 30;
+
+#[derive(Default)]
+pub struct PengamatTray {
+    tray: HashMap<u32, (i64, u32)>,
+    dikenal: std::collections::HashSet<u32>,
+    baru_terakhir: i64,
+    mulai: bool,
+}
+
+impl PengamatTray {
+    pub fn amati(&mut self, kini: i64, tray: &[(u32, u32)], lain: &[u32], luncur: i64, antrean: bool) -> Vec<(u32, u32)> {
+        if self.mulai && lain.iter().any(|p| !self.dikenal.contains(p)) {
+            self.baru_terakhir = kini;
+        }
+        self.mulai = true;
+        self.dikenal = lain.iter().copied().collect();
+        self.tray.retain(|p, _| tray.iter().any(|(q, _)| q == p));
+        let tenang = !antrean && kini - luncur >= TRAY_DIAM_DTK && kini - self.baru_terakhir >= TRAY_DIAM_DTK;
+        let mut hasil = Vec::new();
+        for &(pid, n) in tray {
+            let e = self.tray.entry(pid).or_insert((kini, n));
+            if e.1 != n {
+                *e = (kini, n);
+                continue;
+            }
+            if tenang && kini - e.0 >= TRAY_DIAM_DTK {
+                hasil.push((pid, n));
+            }
+        }
+        hasil
+    }
+}
 

@@ -284,7 +284,15 @@ export interface WilayahServer {
 export interface PeriksaServer {
   bisa: boolean
   pesan: string
+  status: number
   versi: number
+}
+export interface PilihanBersama {
+  job_id: string | null
+  slot: number
+  kapasitas: number
+  alasan: 'dipilih' | 'sebagian' | 'kapasitas_kecil' | 'tidak_ada'
+  terverifikasi: boolean
 }
 export interface PribadiAkun {
   akun_id: string
@@ -503,6 +511,14 @@ export interface Klien {
   ada: boolean
   ukuran_mb: number
   protokol: boolean
+  live: boolean
+  mungkin_live: boolean
+}
+export interface CekLive {
+  live: string
+  versi: string
+  aksi: 'lewati' | 'unduh' | 'lengkapi' | 'tunggu' | 'tolak'
+  unduhan: string
 }
 export interface HasilHapusVersi {
   dihapus: number

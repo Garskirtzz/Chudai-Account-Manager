@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -88,6 +88,10 @@ pub fn pid_klien() -> Vec<u32> {
 }
 
 pub(crate) fn pid_roblox_mentah() -> Vec<u32> {
+    roblox_mentah_thread().into_iter().map(|(p, _)| p).collect()
+}
+
+pub(crate) fn roblox_mentah_thread() -> Vec<(u32, u32)> {
     let mut hasil = Vec::new();
     unsafe {
         let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -102,7 +106,7 @@ pub(crate) fn pid_roblox_mentah() -> Vec<u32> {
             if String::from_utf16_lossy(&e.sz_exe_file[..len])
                 .eq_ignore_ascii_case("RobloxPlayerBeta.exe")
             {
-                hasil.push(e.th32_process_id);
+                hasil.push((e.th32_process_id, e.cnt_threads));
             }
             ok = Process32NextW(snap, &mut e);
         }
@@ -610,6 +614,7 @@ pub fn luncurkan_terbatas(
     exe: &str,
     opsi: OpsiProses,
 ) -> Result<ProsesDibuat, String> {
+    tandai_luncur();
     let uri = uri_luncur(ticket, t, btid);
     let mut baris = format!("\"{exe}\" {uri}");
     for a in &opsi.argumen {
@@ -702,6 +707,7 @@ pub fn luncurkan(
     exe: Option<&str>,
     argumen: &[String],
 ) -> Result<(), String> {
+    tandai_luncur();
     let uri = uri_luncur(ticket, t, btid);
 
     let otomatis;
@@ -925,11 +931,14 @@ fn klien_terperinci_baru() -> Vec<KlienProses> {
 
     let ada_tray = pids.iter().any(|p| c.get(p).is_some_and(|x| x.2));
     let game = if ada_tray { crate::jendela::pid_berjendela_game() } else { Vec::new() };
-    pids.into_iter()
-        .filter_map(|pid| {
-            let (exe, btid, tray) = c.get(&pid).cloned().unwrap_or_default();
-            (!tray || game.contains(&pid)).then_some(KlienProses { pid, exe, btid })
-        })
+    let info: Vec<(u32, (String, u64, bool))> = pids.iter().map(|p| (*p, c.get(p).cloned().unwrap_or_default())).collect();
+    klien_game(&info, &game)
+}
+
+pub fn klien_game(info: &[(u32, (String, u64, bool))], game: &[u32]) -> Vec<KlienProses> {
+    info.iter()
+        .filter(|(pid, (_, _, tray))| !tray || game.contains(pid))
+        .map(|(pid, (exe, btid, _))| KlienProses { pid: *pid, exe: exe.clone(), btid: *btid })
         .collect()
 }
 
@@ -949,26 +958,8 @@ pub fn tray_diam() -> Vec<u32> {
 pub fn akhiri_tray_diam() -> usize {
     let mut n = 0;
     for pid in tray_diam() {
-        let masih_tray = baris_perintah(pid).as_deref().is_some_and(adalah_tray)
-            && !crate::jendela::pid_berjendela_game().contains(&pid);
-        if !masih_tray {
-            continue;
-        }
-        unsafe {
-            let h = OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-            if h.is_null() {
-                continue;
-            }
-            let mut buf = vec![0u16; 1024];
-            let mut len = buf.len() as u32;
-            let exe_ok = QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut len) != 0
-                && String::from_utf16_lossy(&buf[..len as usize])
-                    .to_ascii_lowercase()
-                    .ends_with("\\robloxplayerbeta.exe");
-            if exe_ok && TerminateProcess(h, 0) != 0 {
-                n += 1;
-            }
-            CloseHandle(h);
+        if akhiri_jika_tray(pid) {
+            n += 1;
         }
     }
     if n > 0 {
@@ -976,6 +967,80 @@ pub fn akhiri_tray_diam() -> usize {
         while mulai.elapsed() < std::time::Duration::from_secs(3) && !tray_diam().is_empty() {
             std::thread::sleep(std::time::Duration::from_millis(150));
         }
+        crate::ikon_hantu::bersihkan();
+    }
+    n
+}
+
+fn akhiri_jika_tray(pid: u32) -> bool {
+    let masih_tray = baris_perintah(pid).as_deref().is_some_and(adalah_tray) && !crate::jendela::pid_berjendela_game().contains(&pid);
+    if !masih_tray {
+        return false;
+    }
+    unsafe {
+        let h = OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return false;
+        }
+        let mut buf = vec![0u16; 1024];
+        let mut len = buf.len() as u32;
+        let exe_ok = QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut len) != 0
+            && String::from_utf16_lossy(&buf[..len as usize])
+                .to_ascii_lowercase()
+                .ends_with("\\robloxplayerbeta.exe");
+        let ok = exe_ok && TerminateProcess(h, 0) != 0;
+        CloseHandle(h);
+        ok
+    }
+}
+
+static LUNCUR_TERAKHIR: AtomicI64 = AtomicI64::new(0);
+
+static TRAY_LATAR: AtomicUsize = AtomicUsize::new(0);
+
+fn tandai_luncur() {
+    let kini = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    LUNCUR_TERAKHIR.store(kini, Ordering::Relaxed);
+}
+
+pub fn luncur_terakhir() -> i64 {
+    LUNCUR_TERAKHIR.load(Ordering::Relaxed)
+}
+
+pub fn jumlah_tray_latar() -> usize {
+    TRAY_LATAR.load(Ordering::Relaxed)
+}
+
+pub fn tray_dan_lainnya() -> (Vec<(u32, u32)>, Vec<u32>) {
+    let mentah = roblox_mentah_thread();
+    let (tray, mut lain): (Vec<(u32, u32)>, Vec<u32>) = {
+        let c = match cache().lock() {
+            Ok(c) => c,
+            Err(e) => e.into_inner(),
+        };
+        let adalah = |p: &u32| c.get(p).is_some_and(|x| x.2);
+        (
+            mentah.iter().filter(|(p, _)| adalah(p)).copied().collect(),
+            mentah.iter().filter(|(p, _)| !adalah(p)).map(|(p, _)| *p).collect(),
+        )
+    };
+    if tray.is_empty() {
+        return (tray, lain);
+    }
+    let game = crate::jendela::pid_berjendela_game();
+    let (diam, bergame): (Vec<(u32, u32)>, Vec<(u32, u32)>) = tray.into_iter().partition(|(p, _)| !game.contains(p));
+    lain.extend(bergame.into_iter().map(|(p, _)| p));
+    (diam, lain)
+}
+
+pub fn akhiri_tray_latar(pilihan: &[(u32, u32)]) -> usize {
+    if pilihan.is_empty() {
+        return 0;
+    }
+    let kini = roblox_mentah_thread();
+    let n = pilihan.iter().filter(|x| kini.contains(x) && akhiri_jika_tray(x.0)).count();
+    if n > 0 {
+        TRAY_LATAR.fetch_add(n, Ordering::Relaxed);
         crate::ikon_hantu::bersihkan();
     }
     n

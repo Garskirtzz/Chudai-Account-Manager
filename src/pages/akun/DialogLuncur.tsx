@@ -148,7 +148,7 @@ function GrupLuncur({ g, berjalan, statusAkun, onPilih }: { g: Grup; berjalan: b
                     <DropdownMenuRadioItem value="acak"><span className="block">{MODE['']}<span className="block text-xs text-content-muted">Roblox chooses a public server for each account.</span></span></DropdownMenuRadioItem>
                     <DropdownMenuRadioItem value="sepi"><span className="block">{MODE.sepi}<span className="block text-xs text-content-muted">Each account gets its own emptiest public server.</span></span></DropdownMenuRadioItem>
                     <DropdownMenuRadioItem value="sendiri"><span className="block">{MODE.sendiri}<span className="block text-xs text-content-muted">Each account’s private server. Free ones are created (0 Robux); paid ones are never bought.</span></span></DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="pilih" disabled={bebas.length < 2}><span className="block">{MODE.pilih}<span className="block text-xs text-content-muted">{bebas.length < 2 ? 'Needs two or more accounts in this game.' : 'All into one server with room for everyone.'}</span></span></DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="pilih" disabled={bebas.length < 2}><span className="block">{MODE.pilih}<span className="block text-xs text-content-muted">{bebas.length < 2 ? 'Needs two or more accounts in this game.' : 'All into the emptiest public server with room for everyone.'}</span></span></DropdownMenuRadioItem>
                   </DropdownMenuRadioGroup>
                 </DropdownMenuContent>
               </DropdownMenu>

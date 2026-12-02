@@ -511,6 +511,12 @@ const KAMUS_LAMA = {
   "Enable and launch": "Nyalakan dan luncurkan",
   "Take over": "Ambil alih",
   "Take over from the open Roblox?": "Ambil alih dari Roblox yang terbuka?",
+  "Take over and launch": "Ambil alih dan luncurkan",
+  "Another Roblox client is open": "Klien Roblox lain sedang terbuka",
+  "Replace it": "Ganti",
+  "Enable multi-instance to keep both: it holds Roblox's own single-instance lock.": "Nyalakan multi-instance agar keduanya tetap berjalan: ia memegang kunci satu-instans milik Roblox.",
+  "Roblox's anti-cheat vendor has said running multiple clients may be treated as suspicious behaviour.": "Vendor anti-cheat Roblox menyatakan menjalankan banyak klien bisa dianggap perilaku mencurigakan.",
+  "It stays on until you turn it off or close this app.": "Ia tetap menyala sampai Anda mematikannya atau menutup aplikasi ini.",
   "Multi-instance on — the open Roblox game keeps running.": "Multi-instance menyala — game Roblox yang terbuka tetap berjalan.",
   "Sign-in protection on — Roblox's shared sign-in files are locked while this app's clients run (with multi-instance).":
     "Proteksi masuk menyala — berkas masuk bersama Roblox dikunci selama klien aplikasi ini berjalan (dengan multi-instance).",
@@ -518,6 +524,7 @@ const KAMUS_LAMA = {
     "Proteksi masuk mati — klien bisa saling menimpa sesi. Anda bisa membuka Roblox sendiri sekarang.",
   "Launch not started: no game selected.": "Peluncuran tidak dimulai: belum ada game dipilih.",
   "Finding a server with room for everyone…": "Mencari server yang muat untuk semua…",
+  "Finding the emptiest server with room for everyone…": "Mencari server tersepi yang muat untuk semua…",
   "Stopped waiting after cancel; the client keeps starting on its own.": "Berhenti menunggu setelah dibatalkan; klien tetap memulai sendiri.",
   "Stopped waiting after cancel; the client keeps joining on its own.": "Berhenti menunggu setelah dibatalkan; klien tetap masuk sendiri.",
   "Client did not start within 60 seconds.": "Klien tidak mulai dalam 60 detik.",
@@ -908,8 +915,8 @@ const KAMUS_LAMA = {
     "Akun Roblox-nya sendiri tidak disentuh — hanya cookie yang tersimpan di aplikasi ini yang dihapus. Untuk memakainya lagi Anda harus menempel cookie baru.",
   "This cookie is equivalent to a password and bypasses 2FA. CAM keeps it out of Windows' clipboard history and clears the clipboard after 30 seconds; until then other apps on this PC can read it.":
     "Cookie ini setara password dan melewati 2FA. CAM menjauhkannya dari riwayat clipboard Windows dan mengosongkan clipboard setelah 30 detik; sampai saat itu aplikasi lain di PC ini bisa membacanya.",
-  "A Roblox game that was opened before multi-instance holds Roblox's single-instance lock. Take over closes that one lock inside the open game (nothing else in it is touched) so it keeps running next to the clients CAM starts. Roblox doesn't officially support several clients at once. If you'd rather not, close Roblox and turn multi-instance on again.":
-    "Game Roblox yang dibuka sebelum multi-instance memegang kunci satu-instans Roblox. Ambil alih menutup kunci itu saja di dalam game yang terbuka (tidak ada yang lain disentuh) supaya game itu tetap berjalan berdampingan dengan klien yang dibuka CAM. Roblox tidak resmi mendukung beberapa klien sekaligus. Bila tidak mau, tutup Roblox lalu nyalakan multi-instance lagi.",
+  "A Roblox game that was opened before multi-instance holds Roblox's single-instance lock. Take over closes that one lock inside the open game (nothing else in it is touched) so it keeps running next to the clients CAM starts. Roblox doesn't officially support several clients at once, and Roblox's anti-cheat vendor has said running multiple clients may be treated as suspicious behaviour. If you'd rather not, close Roblox and turn multi-instance on again.":
+    "Game Roblox yang dibuka sebelum multi-instance memegang kunci satu-instans Roblox. Ambil alih menutup kunci itu saja di dalam game yang terbuka (tidak ada yang lain disentuh) supaya game itu tetap berjalan berdampingan dengan klien yang dibuka CAM. Roblox tidak resmi mendukung beberapa klien sekaligus, dan vendor anti-cheat Roblox menyatakan menjalankan banyak klien bisa dianggap perilaku mencurigakan. Bila tidak mau, tutup Roblox lalu nyalakan multi-instance lagi.",
   "This holds Roblox's own single-instance lock so more than one client can run. Roblox's anti-cheat vendor has said running multiple clients may be treated as suspicious behaviour, so this is off by default. Your call.":
     "Ini memegang kunci satu-instans milik Roblox supaya lebih dari satu klien bisa berjalan. Vendor anti-cheat Roblox menyatakan menjalankan banyak klien bisa dianggap perilaku mencurigakan, jadi ini mati secara bawaan. Keputusan ada di Anda.",
   "CAM will start saving again and write a new accounts file. The copy of the unreadable file stays where the banner says, so you can still restore it later.":
@@ -1007,6 +1014,7 @@ const POLA_LAMA = [
   [/^Starting (.+)…$/, "Memulai $1…"],
   [/^(.+) is joining… (\d+)s$/, "$1 sedang masuk… $2 dtk"],
   [/^Reading (.+)'s server…$/, "Membaca server $1…"],
+  [/^Checking the shared server for (.+)…$/, "Memeriksa server bersama untuk $1…"],
   [/^Version (.+)$/, "Versi $1"],
   [/^This will run on (.+), one request per account\.$/, (x) => `Ini akan dijalankan pada ${akunId(x)}, satu permintaan per akun.`],
   [/^Move (\d+) accounts?$/, "Pindahkan $1 akun"],

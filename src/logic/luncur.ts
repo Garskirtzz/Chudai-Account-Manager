@@ -1,5 +1,5 @@
 import { ambilAccessCode, ambilLinkCode, ambilShareCode, api, tidur } from '@/api/api'
-import type { Akun, ParamLuncur, PribadiAkun, SiapPribadi } from '@/api/types'
+import type { Akun, CekLive, KemajuanUnduh, ParamLuncur, PilihanBersama, PribadiAkun, SiapPribadi } from '@/api/types'
 import { beriTahu, minta, muatRiwayat, nyalakanMulti, pakaiServerTersimpan, tanya, useCam, type Antrean, type StatusItem } from '@/stores/cam'
 
 const get = () => useCam.getState()
@@ -17,6 +17,7 @@ interface Opsi {
   target?: { placeId: number | string; jobId?: string; gameName?: string } | null
   lewatAnggaran?: boolean
   mode?: Record<string, ModeServer> | null
+  ganti?: boolean
 }
 
 type PL = ParamLuncur & { followUserId?: number }
@@ -114,6 +115,20 @@ async function siapkanSendiri(pg: PL, ag: Akun[], akses: Record<string, string>,
   }
 }
 
+const pendekJob = (j: string) => `${j.slice(0, 8)}…`
+
+export function pesanBersama(r: PilihanBersama, n: number): string {
+  const sisa = n - r.slot
+  if (r.alasan === 'kapasitas_kecil' && (!r.job_id || r.slot < n)) {
+    return r.job_id
+      ? `All together: this game's public servers hold ${r.kapasitas} players, so ${n} accounts can't all join one public server. ${r.slot} join server ${pendekJob(r.job_id)} together and Roblox places the rest (${sisa}). Use a private server to keep all of them together.`
+      : `All together: this game's public servers hold ${r.kapasitas} players, so ${n} accounts can't all join one public server, and no server had room for two of them right now. Roblox places each account. Use a private server to keep all of them together.`
+  }
+  if (!r.job_id) return `All together: no public server has room for two or more of the ${n} accounts right now, so Roblox places each account.`
+  if (r.slot < n) return `All together: no public server has room for all ${n} accounts right now, so ${r.slot} join server ${pendekJob(r.job_id)} together and Roblox places the rest (${sisa}).`
+  return `All together: all ${n} accounts join server ${pendekJob(r.job_id)}, the emptiest public server with room for them.`
+}
+
 async function idIkuti(acuan: Akun | undefined, nama = String(get().param.ikuti || '')): Promise<{ id: number; galat?: string; nama?: string; game?: string; placeId?: number }> {
   const teks = nama.trim()
   if (!teks) return { id: 0 }
@@ -127,7 +142,68 @@ async function idIkuti(acuan: Akun | undefined, nama = String(get().param.ikuti 
   }
 }
 
-export async function luncurkanDaftar(daftar: Akun[], sumber: Antrean['sumber'], { nyalakanDulu = false, target = null, lewatAnggaran = false, mode = null }: Opsi = {}): Promise<void> {
+const mb = (b: number) => Math.round((b || 0) / 1e6)
+
+async function siapkanLive(sesi: { batal: boolean }, status: (s: string) => void): Promise<boolean> {
+  let cek: CekLive
+  try {
+    cek = await api.cekVersiLive()
+  } catch {
+    return true
+  }
+  if (sesi.batal) return false
+  if (cek.aksi === 'lewati') return true
+  const nama = cek.versi || cek.live
+  if (cek.aksi === 'tolak') {
+    beriTahu(`Launch not started: Roblox has an update (${nama}), but ${cek.unduhan} is still downloading. Launch again when it has finished.`, 'salah')
+    return false
+  }
+  const lengkapi = cek.aksi === 'lengkapi'
+  const milik = cek.aksi !== 'tunggu'
+  if (milik) {
+    try {
+      await api.unduhVersiRoblox(cek.live)
+    } catch (e) {
+      if (lengkapi) return true
+      beriTahu(`Launch not started: ${e}`, 'salah')
+      return false
+    }
+  }
+  status(lengkapi ? `Adding Roblox's installer to ${nama}: 0%` : `Downloading the Roblox update ${nama}: 0%`)
+  for (let gagalBaca = 0; ; ) {
+    await tidur(700)
+    if (sesi.batal) {
+      if (milik) {
+        await api.batalUnduhRoblox().catch(() => undefined)
+        beriTahu(lengkapi ? 'Launch cancelled.' : `Launch cancelled. The Roblox update (${nama}) wasn't downloaded.`)
+      }
+      return false
+    }
+    let k: KemajuanUnduh
+    try {
+      k = await api.statusUnduhRoblox()
+      gagalBaca = 0
+    } catch {
+      if (++gagalBaca >= 10) return true
+      continue
+    }
+    if (k.versi.toLowerCase() !== cek.live.toLowerCase()) return true
+    if (k.aktif) {
+      const persen = k.byte_total ? Math.min(100, Math.round((k.byte_selesai / k.byte_total) * 100)) : 0
+      status(lengkapi ? `Adding Roblox's installer to ${nama}: ${persen}%` : `Downloading the Roblox update ${nama}: ${persen}% (${mb(k.byte_selesai)} of ${mb(k.byte_total)} MB)`)
+      continue
+    }
+    if (k.hasil) return true
+    if (lengkapi) {
+      beriTahu(`Couldn't add Roblox's installer to ${nama} (${k.galat || 'unknown error'}); launching anyway.`, 'salah')
+      return true
+    }
+    beriTahu(`Launch not started: the Roblox update (${nama}) couldn't be downloaded: ${k.galat || 'unknown error'}`, 'salah')
+    return false
+  }
+}
+
+export async function luncurkanDaftar(daftar: Akun[], sumber: Antrean['sumber'], { nyalakanDulu = false, target = null, lewatAnggaran = false, mode = null, ganti = false }: Opsi = {}): Promise<void> {
   if (sesiAktif || !daftar.length) return
 
   if (!nyalakanDulu && daftar.length > 1 && !get().multiAktif) {
@@ -182,7 +258,30 @@ export async function luncurkanDaftar(daftar: Akun[], sumber: Antrean['sumber'],
       })
       return
     }
-    if (nyalakanDulu && !(await nyalakanMulti())) return
+    if (!nyalakanDulu && !ganti && daftar.length === 1 && !get().multiAktif) {
+      const a = daftar[0]
+      const klien = await aman(() => api.klienAkun(), [])
+      if (sesi.batal) return
+      const lain = klien.some((k) => k.akun_id === a.id) ? [] : klien.filter((k) => k.akun_id !== a.id)
+      if (lain.length) {
+        const nama = [...new Set(lain.map((k) => k.alias || 'opened outside CAM'))].join(', ')
+        minta({
+          judul: 'Another Roblox client is open',
+          pesan:
+            `A Roblox client is already open (${nama}). With multi-instance off, launching ${a.alias} closes it.\n\n` +
+            "Enable multi-instance to keep both: it holds Roblox's own single-instance lock. Roblox's anti-cheat vendor has said running multiple clients may be treated as suspicious behaviour. It stays on until you turn it off or close this app.\n\n" +
+            `Replace it closes the open client and launches ${a.alias} instead.`,
+          labelYa: 'Enable and launch',
+          aksi: () => luncurkanDaftar(daftar, sumber, { nyalakanDulu: true, target, lewatAnggaran: true, mode }),
+          labelLain: 'Replace it',
+          aksiLain: () => luncurkanDaftar(daftar, sumber, { ganti: true, target, lewatAnggaran: true, mode }),
+        })
+        return
+      }
+    }
+    if (nyalakanDulu && !(await nyalakanMulti(() => luncurkanDaftar(daftar, sumber, { target, lewatAnggaran: true, mode })))) return
+    if (!(await siapkanLive(sesi, status))) return
+    status('Preparing…')
     const dasar: PL = target
       ? { placeId: target.placeId, jobId: target.jobId || '', linkCode: '', accessCode: '', shareCode: '', gameName: target.gameName || '', gameIcon: '' }
       : paramLuncur()
@@ -243,7 +342,10 @@ export async function luncurkanDaftar(daftar: Akun[], sumber: Antrean['sumber'],
     const jobSepi: Record<string, string> = {}
     const aksesSendiri: Record<string, string> = {}
     const ikutiGrup = new Set<PL>()
+    const grupBersama = new Map<PL, { job: string; placeId: number; mulai: boolean; diganti: boolean }>()
+    const ikutBersama = new Set<string>()
     for (const pg of grup.values()) {
+      if (sesi.batal) break
       const ag = anggota(pg).filter((a) => !gagalSendiri.has(a.id))
       const umum = !target && !pg.jobId && !pg.linkCode && !pg.accessCode && !pg.shareCode && !pg.followUserId
       if (!umum || !ag.length) continue
@@ -265,16 +367,15 @@ export async function luncurkanDaftar(daftar: Akun[], sumber: Antrean['sumber'],
           beriTahu(`Emptiest servers: the server list couldn't be read (${e}), so Roblox picks the servers.`, 'salah')
         }
       } else if (ag.length > 1 && sama === 'pilih') {
-        status('Finding a server with room for everyone…')
+        status('Finding the emptiest server with room for everyone…')
         try {
-          const job = await api.pilihServerBersama(ag[0].id, Number(pg.placeId), ag.length)
-          if (job) {
-            pg.jobId = job
-            beriTahu(`Same server: all ${ag.length} accounts join server ${job.slice(0, 8)}….`)
-          } else {
-            ikutiGrup.add(pg)
-            beriTahu(`Same server: no server had room for all ${ag.length} accounts, so the rest follow the first account's server.`)
+          const r = await api.pilihServerBersama(ag[0].id, Number(pg.placeId), ag.length)
+          if (r.job_id) {
+            grupBersama.set(pg, { job: r.job_id, placeId: Number(pg.placeId), mulai: false, diganti: false })
+            for (const a of ag.slice(0, r.slot)) ikutBersama.add(a.id)
           }
+          beriTahu(pesanBersama(r, ag.length), r.job_id && r.slot >= ag.length ? 'info' : 'salah')
+          if (r.job_id && !r.terverifikasi) beriTahu(`All together: server ${pendekJob(r.job_id)} couldn't be checked first (Roblox didn't answer).`, 'salah')
         } catch (e) {
           ikutiGrup.add(pg)
           beriTahu(`Same server: the server list couldn't be read (${e}), so the rest follow the first account's server.`, 'salah')
@@ -302,16 +403,47 @@ export async function luncurkanDaftar(daftar: Akun[], sumber: Antrean['sumber'],
         tandai(a, 'failed', gagalTarget)
         continue
       }
+      const gbAwal = ikutBersama.has(a.id) ? grupBersama.get(p) : undefined
+      if (gbAwal?.mulai && !sesi.batal) {
+        status(`Checking the shared server for ${a.alias}…`)
+        const h = await aman(() => api.periksaServer(a.id, gbAwal.placeId, gbAwal.job), null)
+        if (sesi.batal) break
+        if (h && !h.bisa && h.status !== -1) {
+          const lama = pendekJob(gbAwal.job)
+          const sisa = daftar.slice(i).filter((x) => ikutBersama.has(x.id) && pAkun.get(x.id) === p)
+          const ganti = sisa.length >= 2 && !gbAwal.diganti
+          const r = ganti ? await aman(() => api.pilihServerBersama(a.id, gbAwal.placeId, sisa.length, [gbAwal.job]), null) : null
+          if (sesi.batal) break
+          gbAwal.diganti = gbAwal.diganti || ganti
+          if (r?.job_id) {
+            gbAwal.job = r.job_id
+            gbAwal.mulai = false
+            for (const x of sisa.slice(r.slot)) ikutBersama.delete(x.id)
+            beriTahu(r.slot >= sisa.length
+              ? `All together: server ${lama} can't take more accounts (${h.pesan}), so the remaining ${sisa.length} accounts move to server ${pendekJob(r.job_id)}.`
+              : `All together: server ${lama} can't take more accounts (${h.pesan}), so ${r.slot} of the remaining ${sisa.length} accounts move to server ${pendekJob(r.job_id)} and Roblox places the rest (${sisa.length - r.slot}).`, 'salah')
+            if (!r.terverifikasi) beriTahu(`All together: server ${pendekJob(r.job_id)} couldn't be checked first (Roblox didn't answer).`, 'salah')
+          } else {
+            for (const x of sisa) ikutBersama.delete(x.id)
+            beriTahu(sisa.length === 1
+              ? `All together: server ${lama} can't take more accounts (${h.pesan}), so ${a.alias} is placed by Roblox.`
+              : `All together: server ${lama} can't take more accounts (${h.pesan}), so the remaining ${sisa.length} accounts are placed by Roblox.`, 'salah')
+          }
+        }
+      }
+      const gb = ikutBersama.has(a.id) ? grupBersama.get(p) : undefined
       tandai(a, 'starting')
       status(`Starting ${a.alias}…`)
-      const sebelum = await aman(api.jumlahKlien, 0)
+      const sebelum = new Set((await aman(api.klienAkun, [])).map((k) => k.pid))
       const sejak = Math.floor(Date.now() / 1000)
 
       try {
         const pa: PL = aksesSendiri[a.id]
           ? { ...paramDari({ placeId: p.placeId, jobId: '', linkCode: aksesSendiri[a.id], gameName: p.gameName, gameIcon: p.gameIcon }), fpsSekali: p.fpsSekali }
-          : jobSepi[a.id] ? { ...p, jobId: jobSepi[a.id] } : p
-        const catatan = (await api.luncurkan(a.id, pa)) || ''
+          : gb ? { ...p, placeId: gb.placeId, jobId: gb.job }
+            : jobSepi[a.id] ? { ...p, jobId: jobSepi[a.id] } : p
+        const catatan = (await api.luncurkan(a.id, pa, ganti && daftar.length === 1)) || ''
+        if (gb) gb.mulai = true
         if (catatan) beriTahu(`${a.alias}: ${catatan}`, /(^| )Warning: /.test(catatan) ? 'salah' : 'info')
       } catch (e) {
         tandai(a, 'failed', String(e))
@@ -321,7 +453,7 @@ export async function luncurkanDaftar(daftar: Akun[], sumber: Antrean['sumber'],
       const batasProses = Date.now() + 60000
       let muncul = false
       while (Date.now() < batasProses && !sesi.batal) {
-        if ((await aman(api.jumlahKlien, 0)) > sebelum) {
+        if ((await aman(api.klienAkun, [])).some((k) => !sebelum.has(k.pid))) {
           muncul = true
           break
         }
@@ -400,8 +532,8 @@ export async function luncurkanDaftar(daftar: Akun[], sumber: Antrean['sumber'],
           if (!srv) await tidur(1500)
         }
         if (srv) {
-          p.placeId = srv.place_id
-          p.jobId = srv.job_id
+          grupBersama.set(p, { job: srv.job_id, placeId: srv.place_id, mulai: true, diganti: false })
+          for (const x of daftar.slice(i + 1)) if (pAkun.get(x.id) === p && !gagalSendiri.has(x.id)) ikutBersama.add(x.id)
           beriTahu(`Same server: the rest follow ${a.alias} into server ${srv.job_id.slice(0, 8)}….`)
         } else {
           beriTahu(`Same server: ${a.alias}'s server couldn't be read, so the rest are matched by Roblox on their own.`, 'salah')

@@ -392,6 +392,26 @@ pub async fn cari_game(query: &str) -> Result<Vec<GameHasil>, String> {
     Ok(hasil)
 }
 
+pub async fn kapasitas_game(place_id: u64) -> u32 {
+    let Ok(c) = client() else { return 0 };
+    let uid = match c.get(format!("https://apis.roblox.com/universes/v1/places/{place_id}/universe")).send().await {
+        Ok(r) => r.json::<serde_json::Value>().await.ok().and_then(|v| v.get("universeId")?.as_u64()).unwrap_or(0),
+        Err(_) => 0,
+    };
+    if uid == 0 {
+        return 0;
+    }
+    match c.get(format!("https://games.roblox.com/v1/games?universeIds={uid}")).send().await {
+        Ok(r) => r
+            .json::<serde_json::Value>()
+            .await
+            .ok()
+            .and_then(|v| v.get("data")?.get(0)?.get("maxPlayers")?.as_u64())
+            .unwrap_or(0) as u32,
+        Err(_) => 0,
+    }
+}
+
 pub async fn info_place(place_id: u64) -> (String, String) {
     let Ok(c) = client() else { return (String::new(), String::new()) };
 
