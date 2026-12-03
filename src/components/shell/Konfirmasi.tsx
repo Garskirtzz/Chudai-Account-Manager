@@ -18,16 +18,22 @@ export function Konfirmasi() {
     tutup()
     void b?.()
   }
-  const ya = () => {
-    const aksi = k?.aksi
+  const jalankan = (aksi?: () => unknown) => {
+    if (!aksi) return tutup()
+    const kurang = () => useCam.setState((s) => ({ konfirmasiJalan: Math.max(0, s.konfirmasiJalan - 1) }))
+    useCam.setState((s) => ({ konfirmasiJalan: s.konfirmasiJalan + 1 }))
     tutup()
-    void aksi?.()
+    let hasil: unknown
+    try {
+      hasil = aksi()
+    } catch (e) {
+      kurang()
+      throw e
+    }
+    void Promise.resolve(hasil).finally(kurang)
   }
-  const lain = () => {
-    const aksi = k?.aksiLain
-    tutup()
-    void aksi?.()
-  }
+  const ya = () => jalankan(k?.aksi)
+  const lain = () => jalankan(k?.aksiLain)
   const Ikon = k?.bahaya ? AlertTriangle : HelpCircle
   return (
     <Dialog open={!!k} onOpenChange={(o) => { if (!o) batal() }}>

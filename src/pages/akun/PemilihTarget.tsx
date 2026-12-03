@@ -91,6 +91,7 @@ interface Bagian {
   label: string
   tr?: boolean
   item: Item[]
+  teman?: boolean
 }
 
 const kelasIkon = 'flex size-6 shrink-0 items-center justify-center text-content-secondary'
@@ -98,6 +99,20 @@ const TAUTAN = /roblox\.com\/(share|games\/\d+.*privateServerLinkCode)|accessCod
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-/i
 
 const JARAK = 6, TEPI = 12, TINGGI_PENUH = 396
+const LEBAR_BELAH = 680
+
+const inisialNama = (s: string) => {
+  const w = s.replace(/[_-]+/g, ' ').trim().split(/\s+/).filter(Boolean)
+  return ((w[0]?.[0] || '?') + (w.length > 1 ? w[w.length - 1][0] : w[0]?.[1] || '')).toUpperCase()
+}
+
+function AvatarTeman({ nama }: { nama: string }) {
+  return (
+    <span aria-hidden data-inisial={inisialNama(nama)} className="relative flex size-6 shrink-0 items-center justify-center rounded-[6px] bg-surface-3 text-[10px] font-bold text-content-primary before:content-[attr(data-inisial)]">
+      <span className="absolute -bottom-0.5 -right-0.5 size-2 rounded-full bg-success ring-2 ring-surface-1 [[data-kolom-teman]_&]:ring-surface-2" />
+    </span>
+  )
+}
 
 function ruangPemilih(jangkar: HTMLElement): { sisi: 'top' | 'bottom'; tinggi: number } {
   const r = jangkar.getBoundingClientRect()
@@ -110,9 +125,13 @@ export function PemilihTarget({ jangkar, lingkup, kanan, onTutup }: { jangkar: H
   const navigate = useNavigate()
   const sembunyi = useCam((s) => s.sembunyikanUsername)
   const [ruang, setRuang] = useState(() => ruangPemilih(jangkar))
+  const [lebar, setLebar] = useState(() => innerWidth)
   useEffect(() => {
-    const ukur = () => setRuang((r) => { const b = ruangPemilih(jangkar); return b.sisi === r.sisi && b.tinggi === r.tinggi ? r : b })
-    const gulir = (e: Event) => { if (!(e.target instanceof Node && daftarRef.current?.contains(e.target))) ukur() }
+    const ukur = () => {
+      setRuang((r) => { const b = ruangPemilih(jangkar); return b.sisi === r.sisi && b.tinggi === r.tinggi ? r : b })
+      setLebar(innerWidth)
+    }
+    const gulir = (e: Event) => { if (!(e.target instanceof Element && e.target.closest('[data-pemilih-target]'))) ukur() }
     ukur()
     addEventListener('resize', ukur)
     addEventListener('scroll', gulir, true)
@@ -126,6 +145,7 @@ export function PemilihTarget({ jangkar, lingkup, kanan, onTutup }: { jangkar: H
   const fokusId = useCam((s) => s.fokusId)
   const [q, setQ] = useState('')
   const [hi, setHi] = useState(0)
+  const [kol, setKol] = useState(0)
   const [teman, setTeman] = useState<CalonIkuti[] | null>(null)
   const [pribadi, setPribadi] = useState<SiapPribadi | null | 'muat'>(null)
   const [hasilGame, setHasilGame] = useState<{ q: string; daftar: GameHasil[] | null; galat: boolean }>({ q: '', daftar: null, galat: false })
@@ -183,8 +203,8 @@ export function PemilihTarget({ jangkar, lingkup, kanan, onTutup }: { jangkar: H
     return { ikon: <IkonGame nama={nama || `Place ${place}`} gambar={ikon} />, judul: nama || `Place ${place}`, ket, tr: true, centang: sama(kini, t), pilih: () => pakai(t) }
   }
   const temanItem = (c: CalonIkuti): Item => c.akun_cam && c.job_id && c.place_id
-    ? { ikon: <span className={kelasIkon}><Users className="h-3.5 w-3.5" /></span>, judul: sembunyi ? samarkan(c.username) : c.username, tr: true, ket: `Your account · in ${c.lokasi || 'a game'}`, pilih: () => pakai({ ...tujuanKosong, placeId: String(c.place_id), gameName: c.lokasi, jobId: c.job_id }) }
-    : { ikon: <span className={kelasIkon}><Users className="h-3.5 w-3.5" /></span>, judul: c.username, tr: true, ket: `Follow · in ${c.lokasi || 'a game'}`, centang: !!kini?.ikuti && kini.ikuti.toLowerCase() === c.username.toLowerCase(), pilih: () => pakai({ ...tujuanKosong, ikuti: c.username }) }
+    ? { ikon: <AvatarTeman nama={sembunyi ? samarkan(c.username) : c.username} />, judul: sembunyi ? samarkan(c.username) : c.username, tr: true, ket: `Your account · in ${c.lokasi || 'a game'}`, pilih: () => pakai({ ...tujuanKosong, placeId: String(c.place_id), gameName: c.lokasi, jobId: c.job_id }) }
+    : { ikon: <AvatarTeman nama={c.username} />, judul: c.username, tr: true, ket: `Follow · in ${c.lokasi || 'a game'}`, centang: !!kini?.ikuti && kini.ikuti.toLowerCase() === c.username.toLowerCase(), pilih: () => pakai({ ...tujuanKosong, ikuti: c.username }) }
 
   const bagian: Bagian[] = useMemo(() => {
     const b: Bagian[] = []
@@ -211,8 +231,8 @@ export function PemilihTarget({ jangkar, lingkup, kanan, onTutup }: { jangkar: H
         const t = { ...tujuanKosong, placeId: String(s.place_id || ''), gameName: s.game_name, gameIcon: s.game_icon, jobId: s.job_id, linkCode: s.link_code }
         return { ikon: <IkonGame nama={s.game_name || s.nama} gambar={s.game_icon} />, judul: s.nama, tr: true, ket: teksServer(t) || 'Any server', centang: sama(kini, t), pilih: () => pakai(t) }
       }) })
-      if (teman === null) b.push({ label: 'Friends in a game', item: [{ ikon: <span className={kelasIkon}><Loader2 className="h-3.5 w-3.5 animate-spin" /></span>, judul: 'Asking Roblox…', mati: true }] })
-      else if (teman.length) b.push({ label: 'Friends in a game', item: teman.map(temanItem) })
+      if (teman === null) b.push({ label: 'Friends in a game', teman: true, item: [{ ikon: <span className={kelasIkon}><Loader2 className="h-3.5 w-3.5 animate-spin" /></span>, judul: 'Asking Roblox…', mati: true }] })
+      else if (teman.length) b.push({ label: 'Friends in a game', teman: true, item: teman.map(temanItem) })
       return b
     }
     const its: Item[] = []
@@ -242,12 +262,50 @@ export function PemilihTarget({ jangkar, lingkup, kanan, onTutup }: { jangkar: H
     return b
   }, [kueri, g?.placeId, g?.jobId, g?.linkCode, g?.gameName, satu?.id, pribadi, riwayat, serverTersimpan, teman, hasilGame, kini?.placeId, kini?.jobId, kini?.linkCode, kini?.ikuti, sembunyi])
 
-  const rata = bagian.flatMap((x) => x.item).filter((i) => !i.mati && i.pilih)
+  const belah = !kueri && bagian.some((x) => x.teman) && lebar >= LEBAR_BELAH
+  const kiri = belah ? bagian.filter((x) => !x.teman) : bagian
+  const bagTeman = belah ? bagian.find((x) => x.teman) ?? null : null
+  const bisaPilih = (i: Item) => !i.mati && !!i.pilih
+  const rataKiri = kiri.flatMap((x) => x.item).filter(bisaPilih)
+  const rataKanan = (bagTeman?.item ?? []).filter(bisaPilih)
+  const kolAman = !belah ? 0 : kol === 1 && rataKanan.length ? 1 : rataKiri.length ? 0 : rataKanan.length ? 1 : 0
+  const rata = kolAman ? rataKanan : rataKiri
   const hiAman = Math.max(0, Math.min(hi, rata.length - 1))
-  useEffect(() => setHi(0), [kueri])
+  useEffect(() => { setHi(0); setKol(0) }, [kueri])
+  const sorot = (k: number, j: number) => document.querySelector(`[data-pemilih-target] [data-ix="${k}-${j}"]`)?.scrollIntoView({ block: 'nearest' })
   const kaki = lingkup.jenis === 'umum' ? 'For every account without its own target.' : satu ? null : `Saved for these ${daftarAkun.length} accounts.`
   const adaSendiri = daftarAkun.some((a) => a.target_sendiri)
-  let n = -1
+
+  const opsi = (it: Item, k: number, ix: number, key: number) => (
+    <button
+      key={key}
+      type="button"
+      role="option"
+      aria-selected={ix >= 0 && k === kolAman && ix === hiAman}
+      disabled={it.mati}
+      data-ix={ix >= 0 ? `${k}-${ix}` : undefined}
+      onMouseEnter={() => { if (ix >= 0) { setKol(k); setHi(ix) } }}
+      onClick={() => it.pilih?.()}
+      className={cn('flex w-full min-h-8 items-center gap-2.5 rounded-[7px] px-2 py-1.5 text-left text-content-primary disabled:cursor-default disabled:opacity-60', ix >= 0 && k === kolAman && ix === hiAman && 'bg-surface-3')}
+    >
+      {it.ikon}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm" translate={it.tr ? 'no' : undefined}>{it.judul}</span>
+        {it.ket ? <span className="block truncate text-xs leading-snug text-content-muted">{it.ket}</span> : null}
+      </span>
+      {it.centang ? <Check className="h-3.5 w-3.5 shrink-0 text-content-muted" /> : null}
+    </button>
+  )
+  const judulBagian = (bg: Bagian) => (bg.label ? <div className="truncate px-2 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-content-muted" translate={bg.tr ? 'no' : undefined}>{bg.label}</div> : null)
+  const kolom = (daftar: Bagian[], k: number) => {
+    let n = -1
+    return daftar.map((bg, bi) => (bg.item.length ? (
+      <div key={bi}>
+        {judulBagian(bg)}
+        {bg.item.map((it, ii) => opsi(it, k, bisaPilih(it) ? ++n : -1, ii))}
+      </div>
+    ) : null))
+  }
 
   return (
     <Popover open onOpenChange={(o) => { if (!o) onTutup() }}>
@@ -257,8 +315,9 @@ export function PemilihTarget({ jangkar, lingkup, kanan, onTutup }: { jangkar: H
         side={ruang.sisi}
         sideOffset={JARAK}
         style={{ maxHeight: ruang.tinggi }}
-        className="flex w-[21rem] flex-col bg-surface-1 p-0"
+        className={cn('flex flex-col bg-surface-1 p-0', belah ? 'w-[min(35.5rem,calc(100vw-24px))]' : 'w-[21rem]')}
         data-pemilih-target
+        data-belah={belah ? '' : undefined}
         onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).querySelector<HTMLInputElement>('input')?.focus() }}
       >
         <div className="shrink-0 p-2">
@@ -272,8 +331,16 @@ export function PemilihTarget({ jangkar, lingkup, kanan, onTutup }: { jangkar: H
                   e.preventDefault()
                   if (!rata.length) return
                   const j = (hiAman + (e.key === 'ArrowDown' ? 1 : -1) + rata.length) % rata.length
+                  setKol(kolAman)
                   setHi(j)
-                  daftarRef.current?.querySelector(`[data-ix="${j}"]`)?.scrollIntoView({ block: 'nearest' })
+                  sorot(kolAman, j)
+                } else if (belah && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+                  e.preventDefault()
+                  const k = e.key === 'ArrowRight' ? 1 : 0
+                  if (k === kolAman || !(k ? rataKanan : rataKiri).length) return
+                  setKol(k)
+                  setHi(0)
+                  sorot(k, 0)
                 } else if (e.key === 'Enter') {
                   e.preventDefault()
                   e.stopPropagation()
@@ -286,42 +353,31 @@ export function PemilihTarget({ jangkar, lingkup, kanan, onTutup }: { jangkar: H
               spellCheck={false}
               className="min-w-0 flex-1 bg-transparent text-sm text-content-primary outline-none placeholder:text-content-muted"
             />
+            {belah ? <span aria-hidden className="shrink-0 rounded bg-surface-3 px-1.5 py-0.5 text-[11px] text-content-muted" data-petunjuk-kolom>← →</span> : null}
           </label>
         </div>
-        <div ref={daftarRef} role="listbox" aria-label="Targets" className="max-h-[19rem] min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pb-1.5">
-          {rata.length || bagian.some((x) => x.item.length) ? (
-            bagian.map((bg, bi) => (bg.item.length ? (
-              <div key={bi}>
-                {bg.label ? <div className="truncate px-2 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-content-muted" translate={bg.tr ? 'no' : undefined}>{bg.label}</div> : null}
-                {bg.item.map((it, ii) => {
-                  const ix = !it.mati && it.pilih ? ++n : -1
-                  return (
-                    <button
-                      key={ii}
-                      type="button"
-                      role="option"
-                      aria-selected={ix === hiAman}
-                      disabled={it.mati}
-                      data-ix={ix >= 0 ? ix : undefined}
-                      onMouseEnter={() => { if (ix >= 0) setHi(ix) }}
-                      onClick={() => it.pilih?.()}
-                      className={cn('flex w-full min-h-8 items-center gap-2.5 rounded-[7px] px-2 py-1.5 text-left text-content-primary disabled:cursor-default disabled:opacity-60', ix === hiAman && 'bg-surface-3')}
-                    >
-                      {it.ikon}
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm" translate={it.tr ? 'no' : undefined}>{it.judul}</span>
-                        {it.ket ? <span className="block truncate text-xs leading-snug text-content-muted">{it.ket}</span> : null}
-                      </span>
-                      {it.centang ? <Check className="h-3.5 w-3.5 shrink-0 text-content-muted" /> : null}
-                    </button>
-                  )
-                })}
+        {belah ? (
+          <div className="flex max-h-[19rem] min-h-0 flex-1 overflow-hidden border-t border-line-subtle" data-pemilih-belah>
+            <div ref={daftarRef} role="listbox" aria-label="Targets" className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain bg-surface-1 px-1.5 pb-1.5">
+              {kiri.some((x) => x.item.length) ? kolom(kiri, 0) : <p className="px-2 py-2.5 text-xs leading-snug text-content-muted">Search for a game, or paste a game or private server link.</p>}
+            </div>
+            <div className="flex min-h-0 w-[45%] shrink-0 flex-col border-l border-line-subtle bg-surface-2" data-kolom-teman>
+              <div className="flex shrink-0 items-center justify-between gap-2 px-3 pb-1 pt-2.5">
+                <span className="truncate text-[11px] font-semibold uppercase tracking-[0.06em] text-content-muted">Friends in a game</span>
+                {teman ? <span className="tnum shrink-0 rounded-full bg-success/15 px-1.5 py-0.5 text-[11px] font-medium text-success" data-jumlah-teman>{teman.length}</span> : null}
               </div>
-            ) : null))
-          ) : (
-            <p className="px-2 py-2.5 text-xs leading-snug text-content-muted">Nothing matches. Paste a game link, a private server link or a Job ID.</p>
-          )}
-        </div>
+              <div role="listbox" aria-label="Friends in a game" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pb-1.5">
+                {bagTeman ? kolom([{ ...bagTeman, label: '' }], 1) : null}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div ref={daftarRef} role="listbox" aria-label="Targets" className="max-h-[19rem] min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pb-1.5">
+            {bagian.some((x) => x.item.length) ? kolom(bagian, 0) : (
+              <p className="px-2 py-2.5 text-xs leading-snug text-content-muted">Nothing matches. Paste a game link, a private server link or a Job ID.</p>
+            )}
+          </div>
+        )}
         <div className="flex min-h-[38px] shrink-0 items-center gap-2 border-t border-line-subtle py-1 pl-3 pr-1.5 text-xs text-content-muted">
           <span className="min-w-0 flex-1 truncate">
             {kaki ?? <><span>Saved for </span><b className="font-medium text-content-secondary" translate="no">{satu?.alias}</b><span>, next launches too.</span></>}

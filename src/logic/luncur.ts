@@ -203,20 +203,23 @@ async function siapkanLive(sesi: { batal: boolean }, status: (s: string) => void
   }
 }
 
+export function tanyaMultiDulu(n: number, lanjut: () => void): boolean {
+  if (n < 2 || get().multiAktif) return false
+  minta({
+    judul: 'Multi-instance is off',
+    pesan:
+      `You are launching ${n} accounts, but only one Roblox client can run while multi-instance is off.\n\n` +
+      "Enabling it holds Roblox's own single-instance lock. Roblox's anti-cheat vendor has said running multiple clients may be treated as suspicious behaviour. It stays on until you turn it off or close this app.",
+    labelYa: 'Enable and launch',
+    aksi: lanjut,
+  })
+  return true
+}
+
 export async function luncurkanDaftar(daftar: Akun[], sumber: Antrean['sumber'], { nyalakanDulu = false, target = null, lewatAnggaran = false, mode = null, ganti = false }: Opsi = {}): Promise<void> {
   if (sesiAktif || !daftar.length) return
 
-  if (!nyalakanDulu && daftar.length > 1 && !get().multiAktif) {
-    minta({
-      judul: 'Multi-instance is off',
-      pesan:
-        `You are launching ${daftar.length} accounts, but only one Roblox client can run while multi-instance is off.\n\n` +
-        "Enabling it holds Roblox's own single-instance lock. Roblox's anti-cheat vendor has said running multiple clients may be treated as suspicious behaviour. It stays on until you turn it off or close this app.",
-      labelYa: 'Enable and launch',
-      aksi: () => luncurkanDaftar(daftar, sumber, { nyalakanDulu: true, target, lewatAnggaran, mode }),
-    })
-    return
-  }
+  if (!nyalakanDulu && tanyaMultiDulu(daftar.length, () => void luncurkanDaftar(daftar, sumber, { nyalakanDulu: true, target, lewatAnggaran, mode }))) return
 
   const sesi = { batal: false }
   sesiAktif = sesi
@@ -560,9 +563,10 @@ export async function luncurkanDaftar(daftar: Akun[], sumber: Antrean['sumber'],
     for (const a of daftar) if (hasil.get(a.id)!.status === 'queued') hasil.set(a.id, { status: 'cancelled', pesan: '' })
 
     api.setAntreanLuncur(false).catch(() => undefined)
+    const gagalIds = mulaiJalan && daftar.length > 1 ? daftar.filter((a) => hasil.get(a.id)!.status === 'failed').map((a) => a.id) : null
     if (sesiAktif === sesi) {
       sesiAktif = null
-      set({ antrean: null, statusLuncur: '' })
+      set({ antrean: null, statusLuncur: '', ...(gagalIds ? { gagalTerakhir: gagalIds } : {}) })
       requestAnimationFrame(() => {
         const kini = document.activeElement
         if (kini && kini !== document.body && !kini.closest('[data-progres-luncur]')) return
@@ -578,7 +582,6 @@ export async function luncurkanDaftar(daftar: Akun[], sumber: Antrean['sumber'],
       const naik = dengan('launched')
       const jatuh = dengan('failed')
       const batal = dengan('cancelled')
-      if (daftar.length > 1) set({ gagalTerakhir: jatuh.map((a) => a.id) })
       if (daftar.length > 1) api.kabariBatch(daftar.length, naik.length, jatuh.length, batal.length > 0).catch(() => undefined)
       beriTahu(`Launch finished: Launched ${naik.length} · Failed ${jatuh.length} · Cancelled ${batal.length}`, jatuh.length ? 'salah' : 'benar')
       if (naik.length) beriTahu(`Launched: ${naik.map((a) => a.alias).join(', ')}`)

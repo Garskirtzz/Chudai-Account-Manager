@@ -4,7 +4,7 @@ import type { Akun, Folder } from '@/api/types'
 import { samarkan } from '@/api/api'
 import { IkonFolder, folderAkun } from '@/lib/folder'
 import { bukaDialog, pasangTargetSendiri, perbaruiCookie, pindahAkun, salinTeks, setDipilih, ubahHemat, ubahRejoin, useCam } from '@/stores/cam'
-import { bukaRencana, pasangAnimasiHapus, setPilihKlik, usePilihKlik } from '@/stores/rencanaLuncur'
+import { bukaRencana, pasangAnimasiHapus, setPesawatBilah, setPilihKlik, tutupRencana, usePilihKlik, useRencana, type PesawatBilah } from '@/stores/rencanaLuncur'
 import { useUIStore } from '@/stores/uiStore'
 import { Kbd } from '@/components/ui/Badge'
 import { Tooltip } from '@/components/ui/Tooltip'
@@ -19,6 +19,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/DropdownMenu'
+import { catatAwalBuka, tanpaGerak, titikPesawat } from './animasiPesawat'
 import './bilah-pilihan.css'
 
 export interface Pilihan {
@@ -156,8 +157,13 @@ export function BilahPilihan({ sel, kartu, folder, onBersih }: { sel: Pilihan | 
   const tong = useRef<HTMLButtonElement>(null)
   const [paksa, setPaksa] = useState<Pilihan | null>(null)
   const [menuAlat, setMenuAlat] = useState(false)
-  const [terbang, setTerbang] = useState(false)
   const [sempit, setSempit] = useState(false)
+  const menyiapkan = useRencana((s) => s.menyiapkan)
+  const pesawat = useRencana((s) => s.pesawat)
+  const konfirmasi = useCam((s) => s.konfirmasi)
+  const konfirmasiJalan = useCam((s) => s.konfirmasiJalan)
+  const [akhir, setAkhir] = useState<{ ok: number; gagal: number } | null>(null)
+  const [tahan, setTahan] = useState(false)
   const tampilRef = useRef(false)
   const menghapus = useRef(false)
   const pewaktu = useRef(new Set<number>())
@@ -173,7 +179,38 @@ export function BilahPilihan({ sel, kartu, folder, onBersih }: { sel: Pilihan | 
     const t = pewaktu.current
     return () => t.forEach((id) => window.clearTimeout(id))
   }, [])
-  const lepasLandas = useRef(0)
+
+  const pewaktuAkhir = useRef(0)
+  useEffect(
+    () =>
+      useCam.subscribe((kini, dulu) => {
+        if (kini.antrean && !dulu.antrean) {
+          window.clearTimeout(pewaktuAkhir.current)
+          setAkhir(null)
+          setTahan(false)
+          return
+        }
+        const a = dulu.antrean
+        if (!a || kini.antrean) return
+        const ok = a.item.filter((x) => x.status === 'launched').length
+        const gagal = a.item.filter((x) => x.status === 'failed').length
+        if (ok || gagal) {
+          setAkhir({ ok, gagal })
+          window.clearTimeout(pewaktuAkhir.current)
+          pewaktuAkhir.current = nanti(() => {
+            setAkhir(null)
+            if (!useCam.getState().antrean) setPesawatBilah('kembali')
+          }, gagal ? 2400 : 1050)
+        } else if (kini.konfirmasi) setTahan(true)
+        else setPesawatBilah('kembali')
+      }),
+    [nanti],
+  )
+  useEffect(() => {
+    if (!tahan || konfirmasi || konfirmasiJalan) return
+    setTahan(false)
+    if (!useCam.getState().antrean) setPesawatBilah('kembali')
+  }, [tahan, konfirmasi, konfirmasiJalan])
 
   const kini = paksa ?? sel
   const terakhir = useRef<Pilihan | null>(kini)
@@ -182,6 +219,12 @@ export function BilahPilihan({ sel, kartu, folder, onBersih }: { sel: Pilihan | 
   const tampil = (!!sel && !konsol) || !!paksa
   const tampilKini = useRef(tampil)
   tampilKini.current = tampil
+  useEffect(() => {
+    if (tampil || !akhir) return
+    window.clearTimeout(pewaktuAkhir.current)
+    setAkhir(null)
+    if (useRencana.getState().pesawat) setPesawatBilah(null)
+  }, [tampil, akhir])
   const kunciPilihan = sel ? sel.ids.join('|') : ''
   const pilihanKini = useRef(kunciPilihan)
   pilihanKini.current = kunciPilihan
@@ -245,7 +288,8 @@ export function BilahPilihan({ sel, kartu, folder, onBersih }: { sel: Pilihan | 
       ro.disconnect()
     }
   }, [kartu])
-  useEffect(() => ukurNanti.current(), [kunci, !!antrean])
+  const pilAktif = !!antrean || menyiapkan || tahan || !!akhir
+  useEffect(() => ukurNanti.current(), [kunci, pilAktif])
 
   const lepas = useCallback(
     (tombol?: HTMLElement | null) => {
@@ -257,8 +301,11 @@ export function BilahPilihan({ sel, kartu, folder, onBersih }: { sel: Pilihan | 
         void tombol.offsetWidth
         tombol.classList.add('act-clear')
       }
-      window.clearTimeout(lepasLandas.current)
-      setTerbang(false)
+      const r = useRencana.getState()
+      if (r.buka && r.asal === 'bilah' && !r.menyiapkan && !useCam.getState().antrean) {
+        tutupRencana()
+        setPesawatBilah(null)
+      }
       for (const id of sel?.ids ?? []) {
         const el = baris(id)
         fx(el, 'lepas', true)
@@ -292,8 +339,6 @@ export function BilahPilihan({ sel, kartu, folder, onBersih }: { sel: Pilihan | 
       const tbl = document.querySelector('[data-daftar-gulir]')?.getBoundingClientRect()
       if (!daftar.length || !tbl || menghapus.current) return
       menghapus.current = true
-      window.clearTimeout(lepasLandas.current)
-      setTerbang(false)
       const bersihkan = () => daftar.forEach((a) => ['angkat', 'runtuh', 'bahaya'].forEach((n) => fx(baris(a.id), n, false)))
       const lepasPilihan = () => {
         const s = useCam.getState()
@@ -408,6 +453,12 @@ export function BilahPilihan({ sel, kartu, folder, onBersih }: { sel: Pilihan | 
   const item = antrean ? antrean.item : []
   const selesai = item.filter((x) => x.status === 'launched' || x.status === 'failed' || x.status === 'cancelled').length
   const posisi = Math.min(item.length, item.filter((x) => x.status !== 'queued' && x.status !== 'cancelled').length)
+  const selesaiPil = !antrean && !menyiapkan && !tahan && akhir ? akhir : null
+  const teksPil = antrean && antrean.fase !== 'preparing'
+    ? `Launching ${Math.max(posisi, 1)} of ${item.length}`
+    : selesaiPil
+      ? selesaiPil.gagal ? `${selesaiPil.ok} launched · ${selesaiPil.gagal} failed` : `${selesaiPil.ok} launched`
+      : 'Loading…'
 
   return (
     <div
@@ -461,14 +512,35 @@ export function BilahPilihan({ sel, kartu, folder, onBersih }: { sel: Pilihan | 
       </Tooltip>
       <span className="vsep sb-item" />
       <span className="sb-item" style={{ position: 'relative', zIndex: 1, flex: 'none', display: 'inline-flex' }}>
-        {antrean ? (
-          <Tooltip delay={45} content="Show launch progress">
-            <button type="button" className="sb-pill" onClick={() => bukaRencana(null)} data-progres-bilah>
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="animate-spin" aria-hidden>
-                <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-              </svg>
-              <span>{antrean.fase === 'preparing' ? 'Preparing…' : `Launching ${Math.max(posisi, 1)} of ${item.length}`}</span>
-              <span className="bar" style={{ width: `${item.length ? (selesai / item.length) * 100 : 0}%` }} />
+        {pilAktif ? (
+          <Tooltip delay={45} content={selesaiPil ? 'Show the launch summary' : 'Show launch progress'} disabled={!antrean && !selesaiPil}>
+            <button
+              type="button"
+              className={`sb-pill${selesaiPil ? (selesaiPil.gagal ? ' fail-flash' : ' done-flash') : ''}`}
+              onClick={() => {
+                if (useRencana.getState().buka) return
+                if (antrean) bukaRencana(null, false, 'pil')
+                else if (selesaiPil) bukaRencana(null, false, 'hasil')
+              }}
+              data-progres-bilah
+              data-akhir={selesaiPil ? (selesaiPil.gagal ? 'gagal' : 'ok') : undefined}
+            >
+              <span className="runway-glow" aria-hidden />
+              <span className="pill-content">
+                {selesaiPil ? (
+                  selesaiPil.gagal ? (
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="rgb(236 108 108)" strokeWidth="2.2" strokeLinecap="round" aria-hidden><circle cx="12" cy="12" r="9" /><path d="m15 9-6 6M9 9l6 6" /></svg>
+                  ) : (
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="rgb(var(--success))" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M20 6 9 17l-5-5" /></svg>
+                  )
+                ) : (
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="animate-spin" aria-hidden>
+                    <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+                  </svg>
+                )}
+                <span>{teksPil}</span>
+              </span>
+              <span className="bar" style={{ width: `${selesaiPil ? 100 : item.length && antrean ? (selesai / item.length) * 100 : 0}%` }} />
             </button>
           </Tooltip>
         ) : (
@@ -477,16 +549,13 @@ export function BilahPilihan({ sel, kartu, folder, onBersih }: { sel: Pilihan | 
               label="Launch"
               data-luncur-utama=""
               aria-label={n > 1 ? `Launch ${n} accounts` : 'Launch'}
-              terbang={terbang}
-              onClick={() => {
-                if (terbang) return
-                setTerbang(true)
-                const untuk = pilihanKini.current
-                lepasLandas.current = nanti(() => {
-                  setTerbang(false)
-                  if (!untuk || pilihanKini.current !== untuk || menghapus.current) return
-                  bukaRencana(ids.length ? ids : null)
-                }, 420)
+              keadaan={pesawat}
+              onClick={(e) => {
+                if (useRencana.getState().buka || menghapus.current) return
+                const gerak = !tanpaGerak()
+                catatAwalBuka(gerak ? titikPesawat(e.currentTarget) : null)
+                bukaRencana(ids.length ? ids : null, false, gerak ? 'bilah' : null)
+                if (gerak) setPesawatBilah('pergi')
               }}
             />
           </Tooltip>
@@ -589,7 +658,7 @@ export function BilahPilihan({ sel, kartu, folder, onBersih }: { sel: Pilihan | 
           className="sb-del-uv sb-item"
           aria-label={n > 1 ? `Delete ${n} accounts` : 'Delete'}
           data-hapus-terpilih
-          disabled={!!antrean}
+          disabled={!!antrean || menyiapkan}
           onMouseEnter={() => {
             if (menghapus.current) return
             geserPil(null)
@@ -618,11 +687,21 @@ export function BilahPilihan({ sel, kartu, folder, onBersih }: { sel: Pilihan | 
   )
 }
 
-export const TombolLuncur = forwardRef<HTMLButtonElement, { label: string; terbang: boolean } & ButtonHTMLAttributes<HTMLButtonElement> & Record<`data-${string}`, string>>(function TombolLuncur({ label, terbang, className = '', ...rest }, ref) {
+export const TombolLuncur = forwardRef<HTMLButtonElement, { label: string; keadaan?: PesawatBilah } & ButtonHTMLAttributes<HTMLButtonElement> & Record<`data-${string}`, string>>(function TombolLuncur({ label, keadaan = null, className = '', ...rest }, ref) {
+  const ikon = useRef<HTMLSpanElement>(null)
+  const lalu = useRef(keadaan)
+  useLayoutEffect(() => {
+    const el = ikon.current
+    if (el && lalu.current === 'pergi' && keadaan !== 'pergi') {
+      el.style.transition = 'none'
+      void el.offsetWidth
+      requestAnimationFrame(() => el.style.removeProperty('transition'))
+    }
+    lalu.current = keadaan
+  }, [keadaan])
   return (
-    <button ref={ref} type="button" className={`sb-launch-uv${terbang ? ' flying' : ''} ${className}`} {...rest}>
-      <span className="uv-icon" aria-hidden>
-        <span className="uv-trail" />
+    <button ref={ref} type="button" className={`sb-launch-uv${keadaan === 'pergi' ? ' departed' : keadaan === 'kembali' ? ' returned' : ''} ${className}`} {...rest}>
+      <span ref={ikon} className="uv-icon" aria-hidden>
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" className="uv-plane" viewBox="0 0 16 16">
           <path d="M6.428 1.151C6.708.591 7.213 0 8 0s1.292.592 1.572 1.151C9.861 1.73 10 2.431 10 3v3.691l5.17 2.585a1.5 1.5 0 0 1 .83 1.342V12a.5.5 0 0 1-.582.493l-5.507-.918-.375 2.253 1.318 1.318A.5.5 0 0 1 10.5 16h-5a.5.5 0 0 1-.354-.854l1.319-1.318-.376-2.253-5.507.918A.5.5 0 0 1 0 12v-1.382a1.5 1.5 0 0 1 .83-1.342L6 6.691V3c0-.568.14-1.271.428-1.849Z" />
         </svg>

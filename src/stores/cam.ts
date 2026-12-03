@@ -92,6 +92,7 @@ interface CamState {
   param: ParamTarget
   kunciServer: number
   konfirmasi: Konfirmasi | null
+  konfirmasiJalan: number
   dialog: Dialog
 }
 
@@ -127,6 +128,7 @@ export const useCam = create<CamState>(() => ({
   param: PARAM_AWAL,
   kunciServer: 0,
   konfirmasi: null,
+  konfirmasiJalan: 0,
   dialog: null,
 }))
 

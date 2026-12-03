@@ -1,19 +1,20 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Ban, Bookmark, BookmarkCheck, ChevronDown, ChevronRight, ChevronUp, CheckCircle2, Clock, Loader2, Lock, Plus, RotateCcw, Server, XCircle } from '@/components/ikon'
 import type { Akun, SiapPribadi } from '@/api/types'
 import { samarkan } from '@/api/api'
-import { batalkanSisa, luncurkanDaftar, type ModeServer } from '@/logic/luncur'
+import { batalkanSisa, luncurkanDaftar, pilihGagal, tanyaMultiDulu, type ModeServer } from '@/logic/luncur'
 import { setParam, simpanServerSekarang, useCam, type Antrean, type StatusItem } from '@/stores/cam'
 
 type AntreanItem = Antrean['item'][number]
 import { api } from '@/api/api'
-import { bukaRencana, setModeGame, tutupRencana, useModeGame, useRencana } from '@/stores/rencanaLuncur'
+import { bukaRencana, setModeGame, setPesawatBilah, tutupRencana, useModeGame, useRencana } from '@/stores/rencanaLuncur'
 import { cn } from '@/utils/cn'
 import { Button } from '@/components/ui/Button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/Dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/DropdownMenu'
 import { AvatarAkun } from '@/components/akun/bagian'
 import { TombolLuncur } from './BilahPilihan'
+import { ambilAwalBuka, jadwalkanGladi, kosongkanLangit, lapisDari, pudarTutup, tanpaGerak, terbangBuka, terbangLuncur, terbangTutup, titikPesawat, type Penerbangan } from './animasiPesawat'
 import { ChipTujuan, IkonGame, PemilihTarget, adaTujuan, namaTujuan, sama, teksServer, tujuanAkun, tujuanUmum, type Lingkup, type Tujuan } from './PemilihTarget'
 
 const MODE: Record<ModeServer, string> = { '': 'Roblox picks', sepi: 'Emptiest server for each', sendiri: 'Own private server for each', pilih: 'All together' }
@@ -252,22 +253,68 @@ export function DialogLuncur() {
   const param = useCam((s) => s.param)
   const antrean = useCam((s) => s.antrean)
   const statusLuncur = useCam((s) => s.statusLuncur)
-  const [terbang, setTerbang] = useState(false)
   const [hasil, setHasil] = useState<{ item: AntreanItem[] } | null>(null)
-  const [sisaDetik, setSisaDetik] = useState(0)
   const [pemilih, setPemilih] = useState<{ el: HTMLElement; lingkup: Lingkup; kanan?: boolean } | null>(null)
-  const lepasLandas = useRef(0)
+  const [berangkat, setBerangkat] = useState(false)
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  const tombolGo = useRef<HTMLButtonElement>(null)
+  const terbangRef = useRef<Penerbangan | null>(null)
+  const rafLuncur = useRef(0)
+
+  const hentikanTerbang = useCallback(() => {
+    cancelAnimationFrame(rafLuncur.current)
+    rafLuncur.current = 0
+    const h = terbangRef.current
+    if (h && !h.terserap) {
+      h.batal()
+      terbangRef.current = null
+    }
+  }, [])
+  const bersihkanLangit = () => {
+    hentikanTerbang()
+    if (terbangRef.current?.jenis === 'tutup') {
+      terbangRef.current.lepas()
+      terbangRef.current = null
+    }
+  }
+
+  useEffect(
+    () =>
+      useRencana.subscribe((kini, dulu) => {
+        if (dulu.buka && !kini.buka) hentikanTerbang()
+      }),
+    [hentikanTerbang],
+  )
+  useEffect(() => jadwalkanGladi(), [])
+  useEffect(
+    () => () => {
+      const h = terbangRef.current
+      const r = useRencana.getState()
+      const dibawa = r.menyiapkan || (!!h && !h.terserap)
+      hentikanTerbang()
+      kosongkanLangit()
+      terbangRef.current = null
+      if (dibawa) tutupRencana()
+      if (r.pesawat) setPesawatBilah(null)
+    },
+    [hentikanTerbang],
+  )
+
   useEffect(() => {
     if (buka) return
-    window.clearTimeout(lepasLandas.current)
-    setTerbang(false)
+    hentikanTerbang()
+    const h = terbangRef.current
+    const lanjut = !!h && h.terserap
+    if (useRencana.getState().menyiapkan) useRencana.setState({ menyiapkan: false })
+    if (!lanjut && useRencana.getState().pesawat === 'pergi') setPesawatBilah('kembali')
+    setBerangkat(false)
     setPemilih(null)
   }, [buka])
-  useEffect(() => () => window.clearTimeout(lepasLandas.current), [])
 
   const ids = useMemo(() => idsDiminta ?? (dipilih.length ? dipilih : fokusId ? [fokusId] : []), [idsDiminta, dipilih, fokusId])
   useEffect(() => {
-    setHasil(null)
+    const r = useRencana.getState()
+    setHasil(buka && r.asal === 'hasil' && r.hasilAkhir ? { item: r.hasilAkhir } : null)
   }, [buka, idsDiminta])
 
   useEffect(
@@ -275,23 +322,34 @@ export function DialogLuncur() {
       useCam.subscribe((kini, dulu) => {
         if (kini.antrean && !dulu.antrean) setHasil(null)
         const a = dulu.antrean
-        if (!a || kini.antrean || !useRencana.getState().buka) return
-        if (!a.item.some((x) => x.status === 'launched' || x.status === 'failed')) return
-        setHasil({ item: a.item })
-        setSisaDetik(3)
+        if (!a || kini.antrean) return
+        if (a.item.some((x) => x.status === 'launched' || x.status === 'failed')) useRencana.setState({ hasilAkhir: a.item })
+        if (!useRencana.getState().buka) {
+          if (kini.gagalTerakhir.length) pilihGagal()
+          return
+        }
+        if (a.item.some((x) => x.status === 'failed')) setHasil({ item: a.item })
+        else tutupRef.current()
       }),
     [],
   )
 
-  useEffect(() => {
-    if (!hasil || !buka || antrean || !useRencana.getState().buka) return
-    if (sisaDetik <= 0) {
-      tutupRencana()
+  const pasangPanel = useCallback((el: HTMLDivElement | null) => {
+    panelRef.current = el
+    if (!el) return
+    const r = useRencana.getState()
+    if (r.asal !== 'bilah') return
+    const awal = ambilAwalBuka()
+    if (!awal || r.instan || tanpaGerak()) {
+      if (r.pesawat === 'pergi') setPesawatBilah(null)
       return
     }
-    const t = window.setTimeout(() => setSisaDetik((d) => d - 1), 1000)
-    return () => window.clearTimeout(t)
-  }, [hasil, sisaDetik, buka, antrean])
+    bersihkanLangit()
+    const h = terbangBuka(awal, el, lapisDari(el), () => {
+      if (terbangRef.current === h) terbangRef.current = null
+    })
+    terbangRef.current = h
+  }, [])
 
   const daftarRencana = useMemo(() => ids.map((id) => akun.find((a) => a.id === id)).filter((a): a is Akun => !!a), [ids, akun])
   const item = antrean?.item ?? hasil?.item ?? null
@@ -304,16 +362,101 @@ export function DialogLuncur() {
   const bisa = n > 0 && !tanpaGame && !antrean && !hasil
   const nGame = new Set(grup.filter((g) => g.jenis === 'game').map((g) => g.kunci)).size
 
+  const tutup = () => {
+    const h = terbangRef.current
+    if (h && !h.terserap) {
+      if (h.jenis === 'buka') {
+        h.batal()
+        terbangRef.current = null
+      } else if (h.jenis === 'luncur') {
+        hentikanTerbang()
+        return tutupRencana()
+      } else return 
+    }
+    const el = panelRef.current
+    const r = useRencana.getState()
+    if (!el || r.instan || r.menyiapkan || tanpaGerak()) return tutupRencana()
+    bersihkanLangit()
+    if (useCam.getState().antrean || hasil || r.asal === 'pil' || r.asal === 'hasil') {
+      const f = pudarTutup(el, lapisDari(el), () => {
+        if (terbangRef.current === f) terbangRef.current = null
+        tutupRencana()
+      })
+      terbangRef.current = f
+      return
+    }
+    const bilah = document.querySelector<HTMLElement>('[data-bilah-pilihan]:not(.hide):not([inert]) [data-luncur-utama]')
+    if (bilah) setPesawatBilah('pergi')
+    const b = terbangTutup(el, lapisDari(el), bilah, {
+      serap: () => tutupRencana(),
+      selesai: () => {
+        if (terbangRef.current !== b) return
+        terbangRef.current = null
+        if (bilah) setPesawatBilah('kembali')
+        else if (useRencana.getState().pesawat === 'pergi') setPesawatBilah(null)
+      },
+    })
+    terbangRef.current = b
+  }
+  const tutupRef = useRef(tutup)
+  tutupRef.current = tutup
+
   const mulai = () => {
-    if (!bisa || terbang) return
-    setTerbang(true)
-    window.clearTimeout(lepasLandas.current)
-    lepasLandas.current = window.setTimeout(() => {
-      setTerbang(false)
-      if (!useRencana.getState().buka) return
+    const h0 = terbangRef.current
+    if (!bisa || berangkat || useRencana.getState().menyiapkan || (h0 && !h0.terserap && h0.jenis !== 'buka')) return
+    const jalan = (nyalakanDulu: boolean) => {
       const kini = useCam.getState().akun.filter((a) => ids.includes(a.id))
-      if (kini.length) void luncurkanDaftar(kini, kini.length > 1 ? 'selection' : 'single', { mode: useModeGame.getState().mode })
-    }, 420)
+      if (kini.length) void luncurkanDaftar(kini, kini.length > 1 ? 'selection' : 'single', { mode: useModeGame.getState().mode, nyalakanDulu })
+    }
+    const terbangkan = (nyalakanDulu: boolean) => {
+      if (!useRencana.getState().buka) return
+      bersihkanLangit()
+      terbangRef.current = null
+      const el = panelRef.current
+      const go = tombolGo.current
+      if (!el || !go || useRencana.getState().instan || tanpaGerak()) {
+        tutupRencana()
+        jalan(nyalakanDulu)
+        return
+      }
+      const awal = titikPesawat(go)
+      setBerangkat(true)
+      useRencana.setState({ menyiapkan: true })
+      cancelAnimationFrame(rafLuncur.current)
+      rafLuncur.current = requestAnimationFrame(() => {
+        rafLuncur.current = 0
+        const r = useRencana.getState()
+        if (!r.menyiapkan || !r.buka) return
+        if (!el.isConnected) {
+          useRencana.setState({ menyiapkan: false })
+          setBerangkat(false)
+          return
+        }
+        if (r.instan || tanpaGerak()) {
+          setBerangkat(false)
+          tutupRencana()
+          setPesawatBilah(null)
+          jalan(nyalakanDulu)
+          return
+        }
+        const pil = document.querySelector<HTMLElement>('[data-bilah-pilihan]:not(.hide):not([inert]) [data-progres-bilah]')
+        const h = terbangLuncur(awal, el, lapisDari(el), pil, {
+          serap: () => {
+            const kini = useRencana.getState()
+            if (!kini.buka || !kini.menyiapkan) return
+            jalan(nyalakanDulu)
+            useRencana.setState({ menyiapkan: false })
+            setPesawatBilah(null)
+            tutupRencana()
+          },
+          selesai: () => {
+            if (terbangRef.current === h) terbangRef.current = null
+          },
+        })
+        terbangRef.current = h
+      })
+    }
+    if (!tanyaMultiDulu(ids.length, () => terbangkan(true))) terbangkan(false)
   }
 
   const statusAkun = (id: string) => item?.find((x) => x.id === id)
@@ -339,8 +482,9 @@ export function DialogLuncur() {
   const labelBatal = antrean?.batal ? 'Cancelling…' : sisa > 0 && !persiapan ? 'Cancel remaining' : persiapan ? 'Cancel' : 'Stop waiting'
 
   return (
-    <Dialog open={buka} onOpenChange={(o) => { if (!o) tutupRencana() }}>
+    <Dialog open={buka} onOpenChange={(o) => { if (!o) tutup() }}>
       <DialogContent
+        ref={pasangPanel}
         size="lg"
         data-rencana-luncur
         aria-describedby={undefined}
@@ -406,19 +550,18 @@ export function DialogLuncur() {
                     <RotateCcw className="h-3.5 w-3.5" />Retry {gagalIds.length} failed
                   </Button>
                 ) : null}
-                <Button variant="primary" size="md" className="done-auto" onClick={tutupRencana} data-selesai-luncur>
-                  Done<span className="done-sec">{sisaDetik}s</span><span className="done-bar" />
-                </Button>
+                <Button variant="primary" size="md" onClick={tutup} data-selesai-luncur>Done</Button>
               </>
             ) : (
               <>
                 {n > 1 ? <AngkaLangkah label="Delay" satuan="s" nilai={param.jeda} onUbah={(v) => setParam({ jeda: v })} title="Seconds to wait after the previous client has joined" /> : null}
                 <span className="ml-auto min-w-0 truncate text-xs text-content-muted">{tanpaGame ? `${tanpaGame.akun.length} without a game` : ''}</span>
-                <Button variant="secondary" size="md" onClick={tutupRencana}>Cancel</Button>
+                <Button variant="secondary" size="md" onClick={tutup}>Cancel</Button>
                 <TombolLuncur
+                  ref={tombolGo}
                   label={n > 1 ? `Launch ${n}` : 'Launch'}
                   className="dlg-go"
-                  terbang={terbang}
+                  keadaan={berangkat ? 'pergi' : null}
                   disabled={!bisa}
                   onClick={mulai}
                   data-luncur-mulai=""

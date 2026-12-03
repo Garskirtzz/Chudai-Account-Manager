@@ -885,6 +885,8 @@ export const KAMUS_UI = {
   "Ends each saved session on Roblox, so the cookie stops working everywhere, also in backups you made. Leave it off to keep them usable, for example to restore from a backup later.": "Mengakhiri setiap sesi tersimpan di Roblox, sehingga cookie-nya tidak berlaku lagi di mana pun, termasuk di cadangan yang Anda buat. Biarkan mati agar tetap bisa dipakai, misalnya untuk memulihkan dari cadangan nanti.",
   "Backup files you saved earlier are not changed.": "Berkas cadangan yang Anda simpan sebelumnya tidak diubah.",
   "Signed out on Roblox: that cookie no longer works.": "Sudah keluar di Roblox: cookie itu tidak berlaku lagi.",
+  "Search for a game, or paste a game or private server link.": "Cari game, atau tempel tautan game atau server pribadi.",
+  "Show the launch summary": "Tampilkan ringkasan peluncuran",
 }
 
 export const POLA_UI = [

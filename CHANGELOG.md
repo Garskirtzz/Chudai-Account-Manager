@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.15.5 — 3 Dec 2026
+
+- **The Launch plan takes clicks again after the plane brings it in.** In 0.15.4 the plan stayed visible but ignored every click once the plane had landed in it.
+- **The plan opens once.** It no longer plays its opening animation a second time, with a jolt, after the plane brings it in.
+- **Every flight is smooth, the first one too.** The first flights after CAM opens no longer stutter. The first flight of each kind may wait a fraction of a second before it takes off, so the plane never stops halfway. With reduced motion (Settings or Windows), CAM does none of this preparation.
+
+## 0.15.4 — 3 Dec 2026
+
+- **The Launch plan flies to and from the toolbar.** Launch on the toolbar sends its plane up and the plan opens behind it; Cancel takes the plan back into the plane, which lands on Launch again. Launch in the plan takes it into the plane, and the plane flies over the toolbar's progress pill. With reduced motion (Settings or Windows) or Ctrl+Enter, nothing flies.
+- **The launch starts when the plan is inside the plane.** The toolbar shows the progress pill at once (Loading…, then Launching N of M). Cancel, Esc or a click outside before then launches nothing. With multi-instance off and more than one account, you're asked first, and the plane takes off after your answer.
+- **Results show on the toolbar's pill.** When a launch ends with the plan closed, the pill flashes green, or red with the failed accounts selected so Launch retries them. The plan no longer opens by itself: the pill opens the summary and Retry. Done no longer counts down.
+- **Friends get their own column in the target picker.** With friends in a game and room for it, the picker shows targets on the left and friends on the right, with their count and initials. ← and → switch columns, ↑ and ↓ move within one, Enter picks. Typing goes back to one list.
+
 ## 0.15.3 — 3 Dec 2026
 
 - **Automatic launches the latest Roblox version.** Automatic now starts the latest (live) Roblox version directly. When Roblox updates, CAM downloads the new version before the next launch: progress shows in the launch plan, and Cancel stops the download without launching. Auto-rejoin starts one download for all accounts and keeps retrying until it's installed. Without a connection, the newest installed version is used. A version you pinned is never replaced.

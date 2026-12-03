@@ -1,6 +1,6 @@
 {
   "name": "roblox-account-manager",
-  "version": "0.15.3",
+  "version": "0.15.5",
   "private": true,
   "scripts": {
     "dev": "tauri dev",
