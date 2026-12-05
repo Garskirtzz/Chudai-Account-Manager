@@ -202,6 +202,96 @@ fn masalah_klien(f: &Fakta, hilang_dtk: i64, putus_dtk: i64, teleport_dtk: i64, 
     None
 }
 
+pub fn keadaan_menunggu(f: Option<&Fakta>, hidup: bool, hilang_dtk: i64) -> Option<&'static str> {
+    if let Some(f) = f {
+        if f.verifikasi {
+            return Some("verifikasi");
+        }
+        if f.tolak_masuk && !f.di_game {
+            return Some("tolak");
+        }
+    }
+    if hidup {
+        return None;
+    }
+    let batas = if f.is_some_and(|f| f.job.is_some()) { BATAS_HILANG_DTK } else { BATAS_REBIND_DTK };
+    Some(if hilang_dtk >= batas { "mati" } else { "hilang" })
+}
+
+const KONTEKS_SEBELUM: usize = 6;
+const KONTEKS_SESUDAH: usize = 4;
+const KONTEKS_LEBAR: usize = 200;
+
+pub fn konteks_verifikasi(isi: &str, nama: &[String]) -> Option<String> {
+    let baris: Vec<&str> = isi.lines().collect();
+    let i = baris.iter().position(|l| l.contains("challengedByGcs"))?;
+    let awal = i.saturating_sub(KONTEKS_SEBELUM);
+    let akhir = (i + KONTEKS_SESUDAH + 1).min(baris.len());
+    let mut aman = Vec::new();
+    let mut dibuang = 0;
+    for l in &baris[awal..akhir] {
+        match crate::saring::baris_aman(l.trim(), nama) {
+            Some(s) => aman.push(crate::diagnosa::samarkan_angka_panjang(&s).chars().take(KONTEKS_LEBAR).collect::<String>()),
+            None => dibuang += 1,
+        }
+    }
+    Some(format!(
+        "Human check (challengedByGcs) in a Roblox client log; nearby lines ({dibuang} left out as sensitive): {}",
+        aman.join(" | ")
+    ))
+}
+
+pub fn simpan_konteks_verifikasi(log: &Path, nama: &[String]) {
+    static SUDAH: Mutex<Option<std::collections::HashSet<PathBuf>>> = Mutex::new(None);
+    {
+        let mut g = SUDAH.lock().unwrap_or_else(|e| e.into_inner());
+        if !g.get_or_insert_with(Default::default).insert(log.to_path_buf()) {
+            return;
+        }
+    }
+    let Some(isi) = potongan_verifikasi(log) else { return };
+    if let Some(t) = konteks_verifikasi(&isi, nama) {
+        crate::store::catat_kejadian(&t);
+    }
+}
+
+const KONTEKS_BACA_MAKS: u64 = 16 << 20;
+
+fn potongan_verifikasi(log: &Path) -> Option<String> {
+    use std::io::BufRead;
+    let mut r = std::io::BufReader::new(buka_bersama(log).ok()?.take(KONTEKS_BACA_MAKS));
+    let mut sebelum: VecDeque<String> = VecDeque::with_capacity(KONTEKS_SEBELUM + 1);
+    let mut keluar: Vec<String> = Vec::new();
+    let mut sisa_sesudah: Option<usize> = None;
+    let mut buf = Vec::new();
+    loop {
+        buf.clear();
+        if r.by_ref().take(64 * 1024).read_until(b'\n', &mut buf).ok()? == 0 {
+            break;
+        }
+        let l = String::from_utf8_lossy(&buf).trim_end().to_string();
+        match sisa_sesudah {
+            Some(0) => break,
+            Some(n) => {
+                keluar.push(l);
+                sisa_sesudah = Some(n - 1);
+            }
+            None if l.contains("challengedByGcs") => {
+                keluar.extend(sebelum.drain(..));
+                keluar.push(l);
+                sisa_sesudah = Some(KONTEKS_SESUDAH);
+            }
+            None => {
+                if sebelum.len() == KONTEKS_SEBELUM {
+                    sebelum.pop_front();
+                }
+                sebelum.push_back(l);
+            }
+        }
+    }
+    (!keluar.is_empty()).then(|| keluar.join("\n"))
+}
+
 pub const MAKS_REJOIN: usize = 5;
 pub const JENDELA_DTK: i64 = 15 * 60;
 

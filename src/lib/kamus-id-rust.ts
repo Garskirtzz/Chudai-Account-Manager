@@ -275,6 +275,8 @@ export const POLA_RUST = [
 
   [rej(String.raw`Not rejoined: a new client would hit the same problem\. Sign in to (.+) again \(Add Account → Log in with browser\) or check the account on roblox\.com\.`),
     (a, m, b) => `${a} ${masalah(m)}. Tidak digabung ulang: klien baru akan mengalami masalah yang sama. Masuk lagi ke ${b} (Tambah akun → Masuk lewat browser) atau periksa akunnya di roblox.com.`],
+  [rej(String.raw`Not rejoined: a new client would hit the same problem\. Signing in to (.+) again doesn't clear this check\. Wait 15–30 minutes, then launch it on its own\.`),
+    (a, m, b) => `${a} ${masalah(m)}. Tidak digabung ulang: klien baru akan mengalami masalah yang sama. Masuk lagi ke ${b} tidak menghapus pemeriksaan ini. Tunggu 15–30 menit, lalu luncurkan akun itu sendirian.`],
   [rej(String.raw`Auto-rejoin is off for this account\.`), (a, m) => `${a} ${masalah(m)}. Gabung ulang otomatis mati untuk akun ini.`],
   [rej(String.raw`Auto-rejoin stopped: it relaunched (.+) times in 15 minutes\. Check the account or the game, then launch it again\.`),
     (a, m, n) => `${a} ${masalah(m)}. Gabung ulang otomatis berhenti: sudah diluncurkan ulang ${n} kali dalam 15 menit. Periksa akun atau game-nya, lalu luncurkan lagi.`],

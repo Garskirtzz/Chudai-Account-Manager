@@ -1543,7 +1543,7 @@ async fn diagnosa_lanjut(store: &Mutex<Store>, pelacak: Option<&pantau::Pelacak>
         );
     }
 
-    let aman_cam = |m: &str| diagnosa::samarkan_angka_panjang(&saring::samarkan_kode(&diagnosa::samarkan_nama(m, &nama)));
+    let aman_cam = |m: &str| diagnosa::samarkan_angka_panjang(&diagnosa::samarkan_ipv6(&saring::samarkan_kode(&diagnosa::samarkan_nama(m, &nama))));
     let _ = writeln!(t, "\n==== CAM errors (Output, last 30 days; kept {} days) ====", jurnal::HARI_SIMPAN);
     let _ = write!(t, "{}", jurnal::ringkas(&jurnal::baca(), kini, 30, 80, aman_cam));
     let crash = dirs::data_dir().and_then(|d| std::fs::read_to_string(d.join("RobloxAccountManager").join("crash.log")).ok()).unwrap_or_default();
@@ -4053,20 +4053,31 @@ fn status_matikan(state: State<AppState>) -> Option<i64> {
 }
 
 #[tauri::command]
-async fn masalah_masuk(state: State<'_, AppState>, id: String, sejak: i64) -> Result<Option<&'static str>, String> {
-    let btid = state.store.lock().unwrap_or_else(|e| e.into_inner()).find(&id).map(|a| a.browser_tracker_id).ok_or("Account not found.")?;
+async fn masalah_masuk(state: State<'_, AppState>, id: String, sejak: i64, hilang_dtk: i64) -> Result<Option<&'static str>, String> {
+    let (btid, nama) = {
+        let s = state.store.lock().unwrap_or_else(|e| e.into_inner());
+        let btid = s.find(&id).map(|a| a.browser_tracker_id).ok_or("Account not found.")?;
+        (btid, diagnosa::nama_akun(&s.accounts))
+    };
     tauri::async_runtime::spawn_blocking(move || {
-        let f = pantau::dir_log().and_then(|d| pantau::cari_log(&d, btid, sejak)).map(|p| pantau::fakta_log(&p))?;
-        if f.verifikasi {
-            return Some("verifikasi");
-        }
-        if f.tolak_masuk && !f.di_game {
-            for k in launcher::klien_terperinci().into_iter().filter(|k| k.btid == btid) {
-                tutup_klien(k.pid);
+        let log = pantau::dir_log().and_then(|d| pantau::cari_log(&d, btid, sejak));
+        let f = log.as_deref().map(pantau::fakta_log);
+        let klien: Vec<u32> = launcher::klien_terperinci().into_iter().filter(|k| k.btid == btid).map(|k| k.pid).collect();
+        let k = pantau::keadaan_menunggu(f.as_ref(), btid == 0 || !klien.is_empty(), hilang_dtk);
+        match k {
+            Some("verifikasi") => {
+                if let Some(p) = &log {
+                    pantau::simpan_konteks_verifikasi(p, &nama);
+                }
             }
-            return Some("tolak");
+            Some("tolak") => {
+                for pid in klien {
+                    tutup_klien(pid);
+                }
+            }
+            _ => {}
         }
-        None
+        k
     })
     .await
     .map_err(|e| e.to_string())
@@ -4159,16 +4170,27 @@ fn jalankan_pantau(k: &Konteks<'_>, sampai: Option<std::time::Instant>) {
                 catat_masalah(k.store, &rejoin);
             }
             for r in rejoin {
-                if let pantau::Masalah::Login(_) = r.masalah {
-                    k.pelacak.catat(
+                if let pantau::Masalah::Login(a) = r.masalah {
+                    let teks = if a == pantau::LOGIN_CAPTCHA {
+                        if let Some(p) = &r.log {
+                            let nama = diagnosa::nama_akun(&k.store.lock().unwrap_or_else(|e| e.into_inner()).accounts);
+                            pantau::simpan_konteks_verifikasi(p, &nama);
+                        }
+                        format!(
+                            "{} {}. Not rejoined: a new client would hit the same problem. Signing in to {} again doesn't clear this check. Wait 15–30 minutes, then launch it on its own.",
+                            r.alias,
+                            r.masalah.teks(),
+                            r.alias
+                        )
+                    } else {
                         format!(
                             "{} {}. Not rejoined: a new client would hit the same problem. Sign in to {} again (Add Account → Log in with browser) or check the account on roblox.com.",
                             r.alias,
                             r.masalah.teks(),
                             r.alias
-                        ),
-                        "salah",
-                    );
+                        )
+                    };
+                    k.pelacak.catat(teks, "salah");
                     continue;
                 }
                 let aktif = {

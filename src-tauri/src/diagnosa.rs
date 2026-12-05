@@ -173,27 +173,49 @@ pub fn samarkan_nama(teks: &str, nama: &[String]) -> String {
 
 pub fn samarkan_ipv6(teks: &str) -> String {
     let mirip = |t: &str| {
-        t.matches(':').count() >= 2 && (t.contains("::") || t.chars().any(|c| c.is_ascii_alphabetic()))
+        let titik_dua = t.matches(':').count();
+        titik_dua >= 2
+            && t.chars().any(|c| c.is_ascii_hexdigit())
+            && (t.contains("::") || t.chars().any(|c| c.is_ascii_alphabetic()) || titik_dua >= 7)
     };
+    let kata = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
     let mut hasil = String::with_capacity(teks.len());
     let mut deret = String::new();
-    let tutup = |deret: &mut String, hasil: &mut String| {
-        if mirip(deret) {
-            hasil.push_str("<ip>");
-        } else {
-            hasil.push_str(deret);
+    let mut sebelum: Option<char> = None;
+    let tutup = |deret: &mut String, hasil: &mut String, sebelum: Option<char>, sesudah: Option<char>| {
+        if !kata(sesudah) {
+            if !kata(sebelum) && mirip(deret) {
+                hasil.push_str("<ip>");
+                deret.clear();
+                return;
+            }
+            if kata(sebelum) {
+                let ekor = deret.trim_start_matches(|c: char| c.is_ascii_hexdigit() || c == '.');
+                if let Some(calon) = ekor.strip_prefix(':') {
+                    if (!calon.starts_with(':') || calon.starts_with("::")) && mirip(calon) {
+                        hasil.push_str(&deret[..deret.len() - calon.len()]);
+                        hasil.push_str("<ip>");
+                        deret.clear();
+                        return;
+                    }
+                }
+            }
         }
+        hasil.push_str(deret);
         deret.clear();
     };
     for c in teks.chars() {
         if c.is_ascii_hexdigit() || c == ':' || c == '.' {
+            if deret.is_empty() {
+                sebelum = hasil.chars().next_back();
+            }
             deret.push(c);
         } else {
-            tutup(&mut deret, &mut hasil);
+            tutup(&mut deret, &mut hasil, sebelum, Some(c));
             hasil.push(c);
         }
     }
-    tutup(&mut deret, &mut hasil);
+    tutup(&mut deret, &mut hasil, sebelum, None);
     hasil
 }
 

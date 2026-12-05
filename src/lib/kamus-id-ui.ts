@@ -1240,7 +1240,7 @@ export const POLA_UI = [
   [/^Couldn’t read the clients: (.+)$/, "Klien tidak bisa dibaca: $1"],
   [/^Refreshed (\d+) idle accounts?\.$/, "$1 akun diam disegarkan."],
   [/^Launch not started: (.+)$/, (e) => `Peluncuran tidak dimulai: ${dalam(e)}`],
-  [/^Launch stopped: Roblox wants a human check for (.+)\. Sign in to it again with Add Account → Log in with browser, then launch the rest\.$/, "Peluncuran dihentikan: Roblox meminta verifikasi manusia untuk $1. Masuk lagi lewat Tambah Akun → Masuk lewat browser, lalu luncurkan sisanya."],
+  [/^Launch stopped: Roblox wants a human check for (.+)\. Signing in to it again doesn't clear this check\. Wait 15–30 minutes, then launch \1 on its own, and the rest after it\.$/, "Peluncuran dihentikan: Roblox meminta verifikasi manusia untuk $1. Masuk lagi ke akun itu tidak menghapus pemeriksaan ini. Tunggu 15–30 menit, lalu luncurkan $1 sendirian, dan sisanya sesudahnya."],
   [/^Launch stopped: (.+)$/, (e) => `Peluncuran dihentikan: ${dalam(e)}`],
   [/^(· latest: )?Roblox refused (.+) \(error 403\)\. Trying it once more, with (\d+) s between launches from now on\.$/, (t, a, n) => `${t ? "· terbaru: " : ""}Roblox menolak ${a} (galat 403). Dicoba sekali lagi, dengan jeda ${n} dtk antar-peluncuran mulai sekarang.`],
   [/^Following (.+) — change it in the Launch panel$/, "Mengikuti $1 — ubah di panel Launch"],

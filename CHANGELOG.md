@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.7 — 6 Dec 2026
+
+- **Launch moves on when a Roblox client closes before it joins.** Before, the next account waited up to 2 minutes for a client that had already closed. Now the account is marked **Failed** ("The Roblox client closed before it joined.") and the next one starts. If you cancel while such a client is already gone, the account is counted as Failed, not Launched.
+- **Better advice when Roblox wants a human check.** Signing in to the account again doesn't clear this check, so CAM no longer suggests it. Wait 15–30 minutes, then launch that account on its own, and the rest after it. Auto-rejoin gives the same advice.
+- **Human check details for support.** When Roblox asks for a human check while joining, crash.log keeps the few Roblox log lines around it. Sensitive lines are left out, and account IDs, tracker IDs and IP addresses are hidden.
+
 ## 0.15.6 — 4 Dec 2026
 
 - **Fast Flags presets.** The Fast Flags page now keeps presets. **Lowest allowed** sets the 9 flags Roblox still reads to their lowest graphics; **Roblox default** sets none. Save your own presets, rename, duplicate or delete them, and copy or paste them as JSON. The preset in use is written before every launch, for every account. **Apply at launch** turns Fast Flags off: CAM then removes the flags it wrote and Roblox uses its own settings. If you had flags before, they become a preset called **My flags**.

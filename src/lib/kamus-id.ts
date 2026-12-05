@@ -530,6 +530,7 @@ const KAMUS_LAMA = {
   "Client did not start within 60 seconds.": "Klien tidak mulai dalam 60 detik.",
   "Did not finish joining within 2 minutes.": "Tidak selesai masuk dalam 2 menit.",
   "Roblox wants a human check for this account.": "Roblox meminta pemeriksaan manusia untuk akun ini.",
+  "The Roblox client closed before it joined.": "Klien Roblox tertutup sebelum masuk game.",
   "Roblox refused the sign-in (error 403).": "Roblox menolak masuk (galat 403).",
   "Launch stopped: Roblox keeps refusing sign-ins (error 403). Wait a few minutes, then launch the rest.":
     "Peluncuran dihentikan: Roblox terus menolak masuk (galat 403). Tunggu beberapa menit, lalu luncurkan sisanya.",

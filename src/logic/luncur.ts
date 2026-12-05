@@ -475,19 +475,25 @@ export async function luncurkanDaftar(daftar: Akun[], sumber: Antrean['sumber'],
       const mulaiJoin = Date.now()
       let join = false
       let masalah: string | null = null
+      let hilangSejak = 0
+      const tanyaMasalah = () => aman(() => api.masalahMasuk(a.id, sejak, hilangSejak ? Math.floor((Date.now() - hilangSejak) / 1000) : 0), null)
       while (Date.now() < mulaiJoin + 120000 && !sesi.batal) {
         if ((await aman(() => api.jumlahJoinSejak(sejak), 0)) > 0) {
           join = true
           break
         }
-        masalah = await aman(() => api.masalahMasuk(a.id, sejak), null)
+        masalah = await tanyaMasalah()
+        if (masalah === 'hilang') {
+          if (!hilangSejak) hilangSejak = Date.now()
+          masalah = null
+        } else if (masalah !== 'mati') hilangSejak = 0
         if (masalah) break
         status(`${a.alias} is joining… ${Math.round((Date.now() - mulaiJoin) / 1000)}s`)
         await tidur(1500)
       }
       if (masalah === 'verifikasi') {
         tandai(a, 'failed', 'Roblox wants a human check for this account.')
-        beriTahu(`Launch stopped: Roblox wants a human check for ${a.alias}. Sign in to it again with Add Account → Log in with browser, then launch the rest.`, 'salah')
+        beriTahu(`Launch stopped: Roblox wants a human check for ${a.alias}. Signing in to it again doesn't clear this check. Wait 15–30 minutes, then launch ${a.alias} on its own, and the rest after it.`, 'salah')
         break
       }
       if (masalah === 'tolak') {
@@ -509,8 +515,16 @@ export async function luncurkanDaftar(daftar: Akun[], sumber: Antrean['sumber'],
         i--
         continue
       }
+      if (masalah === 'mati') {
+        tandai(a, 'failed', 'The Roblox client closed before it joined.')
+        continue
+      }
       if (sesi.batal && !join) {
-        tandai(a, 'launched', 'Stopped waiting after cancel; the client keeps joining on its own.')
+        const r = await tanyaMasalah()
+        if (r === 'hilang' || r === 'mati') tandai(a, 'failed', 'The Roblox client closed before it joined.')
+        else if (r === 'verifikasi') tandai(a, 'failed', 'Roblox wants a human check for this account.')
+        else if (r === 'tolak') tandai(a, 'failed', 'Roblox refused the sign-in (error 403).')
+        else tandai(a, 'launched', 'Stopped waiting after cancel; the client keeps joining on its own.')
         break
       }
       if (!join) {

@@ -27,7 +27,47 @@ fn baris_aman_inti(baris: &str, nama: &[String]) -> Option<String> {
     for kunci in ["userid:", "userId=", "user key: app:", "rbxid=", "browserid=", "browserTrackerId=", "BTID is overriden to ", "websiteBTId is "] {
         s = samarkan_setelah(&s, kunci);
     }
+    let s = samarkan_id_kunci(&crate::diagnosa::samarkan_ipv6(&s));
     Some(crate::diagnosa::samarkan_nama(&s, nama))
+}
+
+const KUNCI_ID: &[&str] = &["userid", "user_id", "browsertrackerid", "browser_tracker_id", "/users/"];
+
+fn samarkan_id_kunci(s: &str) -> String {
+    let kecil = s.to_ascii_lowercase();
+    let b = s.as_bytes();
+    let mut hasil = String::with_capacity(s.len());
+    let mut i = 0;
+    while i < b.len() {
+        let kunci = KUNCI_ID.iter().find(|k| kecil[i..].starts_with(*k));
+        let Some(k) = kunci else {
+            let n = s[i..].chars().next().map_or(1, char::len_utf8);
+            hasil.push_str(&s[i..i + n]);
+            i += n;
+            continue;
+        };
+        let mut j = i + k.len();
+        if !k.ends_with('/') {
+            while j < b.len() && matches!(b[j], b'"' | b'\'' | b' ' | b'\\') {
+                j += 1;
+            }
+            if j < b.len() && matches!(b[j], b':' | b'=') {
+                j += 1;
+                while j < b.len() && matches!(b[j], b'"' | b'\'' | b' ' | b'\\') {
+                    j += 1;
+                }
+            } else {
+                j = i + k.len();
+            }
+        }
+        let angka = b[j..].iter().take_while(|c| c.is_ascii_digit()).count();
+        hasil.push_str(&s[i..j]);
+        if angka > 0 {
+            hasil.push_str("<id>");
+        }
+        i = j + angka;
+    }
+    hasil
 }
 
 pub fn samarkan_kode(teks: &str) -> String {
