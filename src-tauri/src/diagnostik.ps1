@@ -34,6 +34,17 @@ Get-WinEvent -FilterHashtable @{ LogName = "System"; StartTime = $sejak; Id = 41
     Tulis ("{0:yyyy-MM-dd HH:mm:ss} [{1} {2}] {3}" -f $_.TimeCreated, $_.ProviderName, $_.Id, $m)
   }
 
+Judul "Low virtual memory (Resource-Exhaustion-Detector 2004, 30 days, newest 20)"
+$rendah = @(Get-WinEvent -FilterHashtable @{ LogName = "System"; StartTime = $sejak; ProviderName = "Microsoft-Windows-Resource-Exhaustion-Detector"; Id = 2004 } |
+  Sort-Object TimeCreated | Select-Object -Last 20)
+if ($rendah.Count -eq 0) { Tulis "(none)" }
+foreach ($e in $rendah) {
+  $m = ($e.Message -replace "\s+", " ")
+  $m = [regex]::Replace($m, "(\d{7,})(\s*bytes?)?", { param($x) "{0:0} MB" -f ([double]$x.Groups[1].Value / 1MB) }, "IgnoreCase")
+  if ($m.Length -gt 600) { $m = $m.Substring(0, 600) }
+  Tulis ("{0:yyyy-MM-dd HH:mm:ss} [{1} {2}] {3}" -f $e.TimeCreated, $e.ProviderName, $e.Id, $m)
+}
+
 Judul "Application crashes / hangs (CAM, WebView2, Roblox, GPU; 30 days, newest 60)"
 Get-WinEvent -FilterHashtable @{ LogName = "Application"; StartTime = $sejak; Id = 1000, 1001, 1002 } |
   Where-Object { $_.Message -match "Chudai|msedgewebview2|Roblox|nvlddmkm|atikmdag|amdkmdag|igdkmd|dwm" } |

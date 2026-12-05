@@ -35,6 +35,7 @@ import { Tooltip } from '@/components/ui/Tooltip'
 import { Kbd } from '@/components/ui/Badge'
 import { HALAMAN, LEBAR_DETAIL, LEBAR_DETAIL_LIPAT, LEBAR_RAIL, halamanDari, useSidebarSebaris } from './navigasi'
 import { NavAkun } from '@/pages/akun/RailFolder'
+import { NavFlag } from '@/pages/flag/NavFlag'
 import { GERAK, ItemMenu } from './ItemMenu'
 
 const IKON_HALAMAN: Record<string, LucideIcon> = {
@@ -213,7 +214,7 @@ function PanelDetail({ lipat, melayang, akarRef }: { lipat: boolean; melayang: b
         <p className={cn('shrink-0 overflow-hidden pl-1 text-sm leading-relaxed text-content-muted transition-[opacity,max-height]', GERAK, lipat ? 'max-h-0 opacity-0' : 'max-h-24 opacity-100')} style={{ width: LEBAR_DETAIL - 24 }}>
           {halaman.deskripsi}
         </p>
-        {halaman.path === '/accounts' ? <NavAkun lipat={lipat} /> : halaman.sub ? <NavSub path={halaman.path} sub={halaman.sub} lipat={lipat} /> : null}
+        {halaman.path === '/accounts' ? <NavAkun lipat={lipat} /> : halaman.path === '/fast-flags' ? <NavFlag /> : halaman.sub ? <NavSub path={halaman.path} sub={halaman.sub} lipat={lipat} /> : null}
       </div>
     </aside>
   )

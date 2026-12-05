@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.15.6 — 4 Dec 2026
+
+- **Fast Flags presets.** The Fast Flags page now keeps presets. **Lowest allowed** sets the 9 flags Roblox still reads to their lowest graphics; **Roblox default** sets none. Save your own presets, rename, duplicate or delete them, and copy or paste them as JSON. The preset in use is written before every launch, for every account. **Apply at launch** turns Fast Flags off: CAM then removes the flags it wrote and Roblox uses its own settings. If you had flags before, they become a preset called **My flags**.
+- **See which flags Roblox ignored.** Roblox reads only 18 flags from its settings file. Flags outside that list get their own warning group, and after a launch CAM shows the flags Roblox ignored, read from its log.
+- **Mute Roblox on launch** (Settings › Behavior). Each Roblox client starts muted in the Windows volume mixer as soon as its sound starts; unmute it there whenever you like. The Main account keeps its sound unless you untick **Keep sound for the Main account**. Your Windows volume and Roblox's own volume setting aren't changed.
+- **Switches between Default, On and Off slide.** The highlight moves to the new choice, like the underline of tabs.
+- **CAM recovers when its window stops working.** When the part of Windows that draws CAM's window (WebView2) stops, for example when the PC runs out of memory, CAM reloads the page by itself, or restarts itself if the whole window stopped. Running Roblox clients aren't touched, multi-instance and the tray are kept, and CAM never restarts in a loop: a second failure within 5 minutes shows a message and closes CAM.
+- **Memory details for support.** crash.log notes the PC's free memory when the window or a Roblox client stops, and the diagnostics report lists Windows "low virtual memory" warnings.
+
 ## 0.15.5 — 3 Dec 2026
 
 - **The Launch plan takes clicks again after the plane brings it in.** In 0.15.4 the plan stayed visible but ignored every click once the plane had landed in it.

@@ -551,10 +551,28 @@ export interface KemajuanUnduh {
   dilewati: string[]
 }
 export type NilaiFlag = string | number | boolean
+export interface PresetFlag {
+  id: string
+  nama: string
+  bawaan: boolean
+  flags: Record<string, NilaiFlag>
+  diubah: number
+}
+export interface FlagDitolak {
+  waktu: number
+  nama: string[]
+}
 export interface FflagView {
-  kelola: Record<string, NilaiFlag>
+  preset: PresetFlag[]
+  dipakai: string
+  terapkan: boolean
   berkas: string
   di_berkas: Record<string, NilaiFlag>
+  ditolak: FlagDitolak | null
+}
+export interface SetelanBisu {
+  aktif: boolean
+  utama: boolean
 }
 
 export interface Tema {

@@ -229,9 +229,20 @@ export const KAMUS_RUST = {
   "client log not found": "log klien tidak ditemukan",
   "the backup copy could not be written": "salinan cadangan tidak bisa ditulis",
   "not an accounts file": "bukan berkas akun",
+  "Give the preset a name.": "Beri nama preset.",
+  "A preset name can be at most 40 characters.": "Nama preset paling panjang 40 karakter.",
+  "A preset can hold at most 500 flags.": "Satu preset paling banyak berisi 500 flag.",
+  "Built-in presets can't be changed. Save a copy instead.": "Preset bawaan tidak bisa diubah. Simpan salinannya saja.",
+  "That preset no longer exists.": "Preset itu sudah tidak ada.",
+  "You can keep at most 50 presets. Delete one first.": "Paling banyak 50 preset. Hapus salah satu dulu.",
+  "Built-in presets can't be deleted.": "Preset bawaan tidak bisa dihapus.",
 };
 
 export const POLA_RUST = [
+  [/^Saved, but the flags couldn't be written to the Roblox client: (.+)$/, (e) => `Tersimpan, tetapi flag tidak bisa ditulis ke klien Roblox: ${dalam(e)}`],
+  [/^A preset named "(.+)" already exists\.$/, 'Preset bernama "$1" sudah ada.'],
+  [/^"(.+)" is not a valid flag name \(letters, digits and _ only\)\.$/, '"$1" bukan nama flag yang sah (huruf, angka dan _ saja).'],
+  [/^Windows audio: (.*)$/, (e) => `Audio Windows: ${dalam(e)}`],
   [/^could not clear an earlier unfinished download: (.+)$/, "unduhan sebelumnya yang belum selesai tidak bisa dibersihkan: $1"],
   [/^could not read (\S+): (.+)$/, "$1 tidak bisa dibaca: $2"],
   [/^could not create Roblox's Versions folder: (.+)$/, "folder Versions milik Roblox tidak bisa dibuat: $1"],

@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { KAMUS_UI, POLA_UI, pasangPenerjemah } from "./kamus-id-ui";
+import { KAMUS_UI, POLA_UI, POLA_UI_AKHIR, pasangPenerjemah } from "./kamus-id-ui";
 import { KAMUS_RUST, POLA_RUST, pasangDalamRust } from "./kamus-id-rust";
 
 const KAMUS_LAMA = {
@@ -1110,7 +1110,7 @@ const POLA_LAMA = [
 ];
 
 export const KAMUS = { ...KAMUS_RUST, ...KAMUS_UI, ...KAMUS_LAMA };
-export const POLA = [...POLA_UI, ...POLA_RUST, ...POLA_LAMA];
+export const POLA = [...POLA_UI, ...POLA_RUST, ...POLA_LAMA, ...POLA_UI_AKHIR];
 
 const PETA = new Map(Object.entries(KAMUS).map(([k, v]) => [k.replace(/\s+/g, " ").trim(), v]));
 

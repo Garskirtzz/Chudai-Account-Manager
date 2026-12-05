@@ -100,6 +100,8 @@ export const api = {
   setAfkMenit: (menit: number) => invoke<number>('set_afk_menit', { menit }),
   grafisRingan: () => invoke<boolean>('grafis_ringan'),
   setGrafisRingan: (aktif: boolean) => invoke<boolean>('set_grafis_ringan', { aktif }),
+  bisuLuncur: () => invoke<T.SetelanBisu>('bisu_luncur'),
+  setBisuLuncur: (aktif: boolean, utama: boolean) => invoke<T.SetelanBisu>('set_bisu_luncur', { aktif, utama }),
   trimLatar: () => invoke<T.StatusTrim>('trim_latar'),
   setTrimLatar: (aktif: boolean) => invoke<T.StatusTrim>('set_trim_latar', { aktif }),
   statusKebijakan: () => invoke<T.StatusPerforma>('performance_policy_status'),
@@ -196,7 +198,10 @@ export const api = {
   fokusJendela: (hwnd: number) => invoke<void>('fokus_jendela', { hwnd }),
 
   fflagDaftar: () => invoke<T.FflagView>('fflag_daftar'),
-  fflagSimpan: (flags: Record<string, T.NilaiFlag>) => invoke<T.FflagView>('fflag_simpan', { flags }),
+  fflagPresetSimpan: (id: string | null, nama: string, flags: Record<string, T.NilaiFlag>, pakai: boolean) => invoke<T.FflagView>('fflag_preset_simpan', { id, nama, flags, pakai }),
+  fflagPresetHapus: (id: string) => invoke<T.FflagView>('fflag_preset_hapus', { id }),
+  fflagPakai: (id: string) => invoke<T.FflagView>('fflag_pakai', { id }),
+  fflagTerapkan: (aktif: boolean) => invoke<T.FflagView>('fflag_terapkan', { aktif }),
 
   versiRobloxTerbaru: () => invoke<T.VersiRoblox>('versi_roblox_terbaru'),
   periksaVersiRoblox: (hash: string) => invoke<T.VersiRoblox>('periksa_versi_roblox', { hash }),

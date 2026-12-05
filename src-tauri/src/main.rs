@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod fps;
+mod fflag;
+mod bisu;
 mod jendela;
 mod joinlog;
 mod klien;
@@ -38,6 +40,7 @@ mod kehadiran;
 mod performa;
 mod jurnal;
 mod darurat;
+mod pulih;
 mod baki;
 mod jelajah;
 mod rawat;
@@ -1281,7 +1284,8 @@ async fn diagnosa_lanjut(store: &Mutex<Store>, pelacak: Option<&pantau::Pelacak>
         n_akun(&|a| a.hemat), n_akun(&|a| a.auto_rejoin), n_akun(&|a| a.anti_afk), n_akun(&|a| a.utama), n_akun(&|a| a.kualitas_penuh),
         n_akun(&|a| a.mulai_kecil > 0), n_akun(&|a| a.fps_cap > 0), n_akun(&|a| a.argumen_luncur.is_some())
     );
-    let _ = writeln!(t, "Managed Fast Flags ({}): {}", s.fflags.len(), s.fflags.keys().take(30).cloned().collect::<Vec<_>>().join(", "));
+    let _ = writeln!(t, "Fast Flags preset: {}; mute on launch {}", fflag::ringkas(&s), if s.bisu_luncur { if s.bisu_utama { "on (Main too)" } else { "on (not Main)" } } else { "off" });
+    let _ = writeln!(t, "Fast Flags written ({}): {}", s.fflags.len(), s.fflags.keys().take(30).cloned().collect::<Vec<_>>().join(", "));
 
     let _ = writeln!(t, "\n==== Account status (no names) ====");
     let _ = writeln!(t, "{}", diagnosa::ringkas_akun(&s.accounts, &diagnosa::iso_utc(kini)));
@@ -1759,7 +1763,7 @@ fn hapus_lokal(state: &AppState, ids: &[String]) -> Result<Vec<String>, String> 
         roblox::lupakan_token(&store::decrypt(&a.cookie_enc).unwrap_or_default());
     }
     if !hapus.is_empty() {
-        tulis_pelacak(&state.pelacak);
+        tulis_pelacak(&state.pelacak, "after deleting accounts");
     }
     Ok(hapus.into_iter().map(|a| a.alias).collect())
 }
@@ -1787,12 +1791,12 @@ fn tutup_klien_btid_berulang(btid: &std::collections::HashSet<u64>, kali: u32) -
     n
 }
 
-fn tulis_pelacak(p: &pantau::Pelacak) {
+fn tulis_pelacak(p: &pantau::Pelacak, kapan: &str) {
     if let Ok(enc) = store::encrypt(&p.ekspor()) {
         let berkas = store::berkas_data(BERKAS_PELACAK);
         let tmp = berkas.with_extension("json.tmp");
         if let Err(e) = std::fs::write(&tmp, enc).and_then(|_| std::fs::rename(&tmp, &berkas)) {
-            store::catat_kejadian(&format!("Could not write the client tracker file after deleting accounts: {e}"));
+            store::catat_kejadian(&format!("Could not write the client tracker file {kapan}: {e}"));
         }
     }
 }
@@ -1856,7 +1860,7 @@ async fn hapus_akun_inti(state: &AppState, ids: &[String], keluar_roblox: bool) 
         for id in ids {
             state.pelacak.lupakan(id);
         }
-        tulis_pelacak(&state.pelacak);
+        tulis_pelacak(&state.pelacak, "after deleting accounts");
     }
     Ok(HasilHapus { dihapus, gagal_keluar })
 }
@@ -3023,51 +3027,160 @@ fn klien_akun(state: State<AppState>) -> Vec<KlienAkun> {
 
 #[derive(Serialize)]
 struct FflagView {
-    kelola: fps::Flags,
+    preset: Vec<fflag::PresetView>,
+    dipakai: String,
+    terapkan: bool,
     berkas: String,
     di_berkas: fps::Flags,
+    ditolak: Option<fflag::Ditolak>,
 }
 
 fn fflag_view(s: &Store) -> FflagView {
     let (berkas, di_berkas) = fps::isi_berkas(&s.klien_path);
     FflagView {
-        kelola: s.fflags.clone(),
+        preset: fflag::daftar(s),
+        dipakai: s.fflag_dipakai.clone(),
+        terapkan: !s.fflag_mati,
         berkas,
         di_berkas,
+        ditolak: None,
     }
+}
+
+fn dengan_laporan(v: Result<FflagView, String>) -> Result<FflagView, String> {
+    let mut v = v?;
+    v.ditolak = fflag::laporan_ditolak();
+    Ok(v)
+}
+
+fn fflag_selesai(s: &mut Store) -> Result<FflagView, String> {
+    fflag::siapkan(s, detik_sekarang());
+    s.save()?;
+    match fps::terapkan(None, &s.klien_path, &s.fflags, &s.fflags_pernah) {
+        Ok(()) => {}
+        Err(_) if fps::berkas_setting(&s.klien_path).is_none() => {}
+        Err(e) => return Err(format!("Saved, but the flags couldn't be written to the Roblox client: {e}")),
+    }
+    Ok(fflag_view(s))
+}
+
+fn detik_sekarang() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
 #[tauri::command]
 fn fflag_daftar(state: State<AppState>) -> FflagView {
-    fflag_view(&state.store.lock().unwrap_or_else(|e| e.into_inner()))
+    let mut s = state.store.lock().unwrap_or_else(|e| e.into_inner());
+    fflag::siapkan(&mut s, detik_sekarang());
+    let mut v = fflag_view(&s);
+    drop(s);
+    v.ditolak = fflag::laporan_ditolak();
+    v
 }
 
 #[tauri::command]
-fn fflag_simpan(state: State<AppState>, flags: fps::Flags) -> Result<FflagView, String> {
-    for (k, v) in &flags {
-        let sah = !k.is_empty()
-            && k.len() <= 200
-            && k.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
-            && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
-        if !sah {
-            return Err(format!("\"{k}\" is not a valid flag name (letters, digits and _ only)."));
+fn fflag_preset_simpan(state: State<AppState>, id: Option<String>, nama: String, flags: fps::Flags, pakai: bool) -> Result<FflagView, String> {
+    let nama = fflag::periksa(&nama, &flags)?;
+    let mut s = state.store.lock().unwrap_or_else(|e| e.into_inner());
+    let id = id.filter(|x| !x.trim().is_empty());
+    if id.as_deref().is_some_and(fflag::bawaan) {
+        return Err("Built-in presets can't be changed. Save a copy instead.".into());
+    }
+    if fflag::nama_terpakai(&s, &nama, id.as_deref()) {
+        return Err(format!("A preset named \"{nama}\" already exists."));
+    }
+    let kini = detik_sekarang();
+    let id = match id {
+        Some(id) => {
+            let p = s.fflag_preset.iter_mut().find(|p| p.id == id).ok_or("That preset no longer exists.")?;
+            p.nama = nama;
+            p.flags = flags;
+            p.diubah = kini;
+            id
         }
-        if !(v.is_string() || v.is_number() || v.is_boolean()) {
-            return Err(format!("{k}: a flag value must be text, a number or true/false."));
+        None => {
+            if s.fflag_preset.len() >= 50 {
+                return Err("You can keep at most 50 presets. Delete one first.".into());
+            }
+            let mut id = format!("p{kini}");
+            let mut n = 1;
+            while s.fflag_preset.iter().any(|p| p.id == id) {
+                n += 1;
+                id = format!("p{kini}-{n}");
+            }
+            s.fflag_preset.push(fflag::PresetFlag { id: id.clone(), nama, flags, diubah: kini });
+            id
         }
+    };
+    if pakai {
+        s.fflag_dipakai = id;
+        s.fflag_mati = false;
+    }
+    let v = fflag_selesai(&mut s);
+    drop(s);
+    dengan_laporan(v)
+}
+
+#[tauri::command]
+fn fflag_preset_hapus(state: State<AppState>, id: String) -> Result<FflagView, String> {
+    if fflag::bawaan(&id) {
+        return Err("Built-in presets can't be deleted.".into());
     }
     let mut s = state.store.lock().unwrap_or_else(|e| e.into_inner());
-    let mut pernah: Vec<String> = s.fflags_pernah.clone();
-    for k in s.fflags.keys().chain(flags.keys()) {
-        if !pernah.contains(k) {
-            pernah.push(k.clone());
-        }
+    let sebelum = s.fflag_preset.len();
+    s.fflag_preset.retain(|p| p.id != id);
+    if s.fflag_preset.len() == sebelum {
+        return Err("That preset no longer exists.".into());
     }
-    s.fflags = flags;
-    s.fflags_pernah = pernah;
+    if s.fflag_dipakai == id {
+        s.fflag_dipakai = fflag::RENDAH.into();
+    }
+    let v = fflag_selesai(&mut s);
+    drop(s);
+    dengan_laporan(v)
+}
+
+#[tauri::command]
+fn fflag_pakai(state: State<AppState>, id: String) -> Result<FflagView, String> {
+    let mut s = state.store.lock().unwrap_or_else(|e| e.into_inner());
+    if fflag::flag_preset(&s, &id).is_none() {
+        return Err("That preset no longer exists.".into());
+    }
+    s.fflag_dipakai = id;
+    s.fflag_mati = false;
+    let v = fflag_selesai(&mut s);
+    drop(s);
+    dengan_laporan(v)
+}
+
+#[tauri::command]
+fn fflag_terapkan(state: State<AppState>, aktif: bool) -> Result<FflagView, String> {
+    let mut s = state.store.lock().unwrap_or_else(|e| e.into_inner());
+    s.fflag_mati = !aktif;
+    let v = fflag_selesai(&mut s);
+    drop(s);
+    dengan_laporan(v)
+}
+
+#[derive(Serialize)]
+struct SetelanBisu {
+    aktif: bool,
+    utama: bool,
+}
+
+#[tauri::command]
+fn bisu_luncur(state: State<AppState>) -> SetelanBisu {
+    let s = state.store.lock().unwrap_or_else(|e| e.into_inner());
+    SetelanBisu { aktif: s.bisu_luncur, utama: s.bisu_utama }
+}
+
+#[tauri::command]
+fn set_bisu_luncur(state: State<AppState>, aktif: bool, utama: bool) -> Result<SetelanBisu, String> {
+    let mut s = state.store.lock().unwrap_or_else(|e| e.into_inner());
+    s.bisu_luncur = aktif;
+    s.bisu_utama = utama;
     s.save()?;
-    fps::terapkan(None, &s.klien_path, &s.fflags, &s.fflags_pernah)?;
-    Ok(fflag_view(&s))
+    Ok(SetelanBisu { aktif, utama })
 }
 
 #[derive(Serialize)]
@@ -3717,6 +3830,11 @@ fn catat_masalah(store: &Mutex<Store>, daftar: &[pantau::Rejoin]) {
             _ => String::new(),
         })
         .collect();
+    for r in daftar {
+        if matches!(r.masalah, pantau::Masalah::Crash | pantau::Masalah::Macet) {
+            store::catat_kejadian(&format!("A Roblox client {} after {} s | {}", r.masalah.teks(), (r.terdeteksi - r.sejak).max(0), sumber::ringkas_memori()));
+        }
+    }
     let mut s = store.lock().unwrap_or_else(|e| e.into_inner());
     for (r, rincian) in daftar.iter().zip(rincian) {
         let jenis = match r.masalah {
@@ -4262,7 +4380,7 @@ async fn luncurkan_inti_fps(
         return Err("No game selected.".into());
     }
 
-    let (cookie, btid, nama, avatar, fps_cap, klien, fflags, fflags_pernah, hemat_akun, grafis_akun, ram_mb, hemat_fps, argumen) = {
+    let (cookie, btid, nama, avatar, fps_cap, klien, fflags, fflags_pernah, hemat_akun, grafis_akun, ram_mb, hemat_fps, argumen, bisu_akun) = {
         let s = store.lock().unwrap_or_else(|e| e.into_inner());
         let a = s.find(&id).ok_or("Account not found.")?;
         let argumen = launcher::argumen_untuk(a.argumen_luncur.as_deref(), &s.argumen_luncur)?;
@@ -4280,6 +4398,7 @@ async fn luncurkan_inti_fps(
             a.hemat_ram_mb,
             a.hemat_fps,
             argumen,
+            s.bisu_luncur && (s.bisu_utama || !a.utama),
         )
     };
 
@@ -4421,6 +4540,8 @@ async fn luncurkan_inti_fps(
 
     let mut peringatan_hemat: Option<String> = None;
     let exe_pilihan = if klien.is_empty() { None } else { Some(klien.as_str()) };
+    let pid_lama: std::collections::HashSet<u32> =
+        if bisu_akun { launcher::klien_terperinci().into_iter().filter(|k| k.btid == btid).map(|k| k.pid).collect() } else { Default::default() };
     let hasil_luncur: Result<(), String> = (|| {
     match (hemat_akun, launcher::exe_klien(&klien)) {
         (true, Some(exe)) => {
@@ -4454,6 +4575,9 @@ async fn luncurkan_inti_fps(
         setelan_fps::pulihkan(cap_asli, &cap_kami);
         pulih_flag();
         return Err(e);
+    }
+    if bisu_akun {
+        let _ = std::thread::Builder::new().name("cam-bisu".into()).spawn(move || bisu::awasi_peluncuran(btid, pid_lama));
     }
     if grafis_akun || target_cap.is_some() {
         tauri::async_runtime::spawn(setelan_fps::tunggu_lalu_pulihkan(
@@ -5337,8 +5461,112 @@ async fn versi_place_terbaru(state: State<'_, AppState>, akun_id: String, place_
     Ok(roblox::versi_terbaru(&cookie, place_id).await)
 }
 
+fn pulihkan_jendela(app: &tauri::AppHandle, g: pengaman::Gagal) {
+    if pulih::sedang_keluar() {
+        return;
+    }
+    let kini = pulih::kini();
+    match g {
+        pengaman::Gagal::Tampilan => {
+            if !pulih::catat_muat_ulang(kini) {
+                store::catat_kejadian(&format!(
+                    "Main window: its page stopped again; not reloaded automatically after {} reloads in {} min (the page's Refresh button still works).",
+                    pulih::BATAS_MUAT_ULANG,
+                    pulih::JENDELA_MUAT_ULANG_DTK / 60
+                ));
+                return;
+            }
+            let h = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(pulih::TUNDA_MUAT_ULANG_MS));
+                if pulih::sedang_keluar() {
+                    return;
+                }
+                if let Some(w) = h.get_webview_window("main") {
+                    match w.reload() {
+                        Ok(()) => store::catat_kejadian("Main window: reloaded after its page stopped."),
+                        Err(e) => store::catat_kejadian(&format!("Main window: could not reload after its page stopped: {e}")),
+                    }
+                }
+            });
+        }
+        pengaman::Gagal::Peramban => {
+            if windows_berhenti() {
+                pulih::tandai_keluar();
+                return;
+            }
+            if !pulih::boleh_mulai_ulang(pulih::sebelumnya(), kini) {
+                store::catat_kejadian("Main window: WebView2 stopped again soon after CAM restarted itself, so CAM closes instead. Roblox clients keep running.");
+                pulih::tandai_keluar();
+                let h = app.clone();
+                std::thread::spawn(move || {
+                    kotak_pesan(
+                        bahasa::pilih(
+                            "Chudai Account Manager's window stopped working twice in a few minutes, usually because Windows is low on memory, so CAM closes when you press OK. Your Roblox clients keep running.\n\nClose programs you don't need, then open CAM again.",
+                            "Jendela Chudai Account Manager berhenti bekerja dua kali dalam beberapa menit, biasanya karena memori Windows hampir habis, jadi CAM ditutup saat Anda menekan OK. Klien Roblox Anda tetap berjalan.\n\nTutup program yang tidak diperlukan, lalu buka CAM lagi.",
+                        ),
+                    );
+                    h.exit(0);
+                });
+                return;
+            }
+            let multi = app.state::<AppState>().singleton.try_lock().map(|g| g.aktif()).unwrap_or(false);
+            let sembunyi = app.get_webview_window("main").and_then(|w| w.is_visible().ok()).is_some_and(|v| !v);
+            store::catat_kejadian("Main window: WebView2 stopped, so CAM restarts itself. Roblox clients keep running.");
+            tulis_pelacak(&app.state::<AppState>().pelacak, "before CAM restarted itself");
+            pulih::wariskan(multi, sembunyi);
+            pulih::tandai_keluar();
+            app.request_restart();
+        }
+    }
+}
+
+fn lanjutkan_warisan(app: &tauri::AppHandle) {
+    let w = pulih::warisan();
+    let Some(sejak) = w.sejak else { return };
+    let umur = (pulih::kini() - sejak).max(0);
+    if !w.baru {
+        store::catat_kejadian(&format!("Ignored an old automatic-restart marker in the environment ({umur} s old); nothing carried over."));
+        return;
+    }
+    let multi = if w.multi {
+        match app.state::<AppState>().singleton.lock().unwrap_or_else(|e| e.into_inner()).nyalakan() {
+            Ok(()) => "kept on",
+            Err(e) => {
+                store::catat_kejadian(&format!("After the automatic restart multi-instance stayed off: {e}"));
+                "could not be kept on"
+            }
+        }
+    } else {
+        "was off"
+    };
+    store::catat_kejadian(&format!(
+        "CAM restarted itself after WebView2 stopped ({umur} s ago); multi-instance {multi}{}.",
+        if w.sembunyi { "; the window stays in the tray" } else { "" }
+    ));
+}
+
+fn windows_berhenti() -> bool {
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetSystemMetrics(indeks: i32) -> i32;
+    }
+    unsafe { GetSystemMetrics(0x2000) != 0 }
+}
+
+fn kotak_pesan(isi: &str) {
+    #[link(name = "user32")]
+    extern "system" {
+        fn MessageBoxW(hwnd: isize, teks: *const u16, judul: *const u16, jenis: u32) -> i32;
+    }
+    let w = |t: &str| t.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let (isi, judul) = (w(isi), w("Chudai Account Manager"));
+    unsafe { MessageBoxW(0, isi.as_ptr(), judul.as_ptr(), 0x0000_0030 | 0x0001_0000) };
+}
+
 fn main() {
     store::pasang_catatan_crash(env!("CARGO_PKG_VERSION"));
+    pulih::ambil_warisan();
     let env_dibuang = pengaman::bersihkan_env();
     if !env_dibuang.is_empty() {
         store::catat_kejadian(&format!("Ignored WebView2 overrides from the environment: {}", env_dibuang.join(", ")));
@@ -5370,6 +5598,7 @@ fn main() {
             impor: Mutex::new(Vec::new()),
         })
         .setup(|app| {
+            lanjutkan_warisan(app.handle());
             {
                 let h = app.handle().clone();
                 roblox::pasang_penerima_rotasi(move |lama, baru| {
@@ -5439,12 +5668,18 @@ fn main() {
                     }
                 });
             }
-            if let Err(e) = baki::pasang(app.handle()) {
-                store::catat_kejadian(&format!("Tray icon unavailable: {e}"));
-            }
+            let ada_baki = match baki::pasang(app.handle()) {
+                Ok(()) => true,
+                Err(e) => {
+                    store::catat_kejadian(&format!("Tray icon unavailable: {e}"));
+                    false
+                }
+            };
             kehadiran::mulai(app.handle().clone());
             if let Some(w) = app.get_webview_window("main") {
                 pusatkan_jendela_utama(&w);
+            }
+            if let Some(w) = app.get_webview_window("main").filter(|_| !(pulih::warisan().sembunyi && ada_baki)) {
                 if let Err(e) = w.show() {
                     store::catat_kejadian(&format!("Main window: could not show it: {e}; trying again"));
                     let w = w.clone();
@@ -5467,6 +5702,8 @@ fn main() {
                             if w2.hide().is_ok() {
                                 pengaman::target_memori(&w2, true);
                             }
+                        } else {
+                            pulih::tandai_keluar();
                         }
                     }
                     if let tauri::WindowEvent::ScaleFactorChanged { .. } = e {
@@ -5475,6 +5712,7 @@ fn main() {
                         }
                     }
                     if let tauri::WindowEvent::Destroyed = e {
+                        pulih::tandai_keluar();
                         for (label, w) in h.webview_windows() {
                             if label.starts_with(AWALAN_SITUS) {
                                 let _ = w.close();
@@ -5487,8 +5725,10 @@ fn main() {
                 });
             }
             if let Some(w) = app.get_webview_window("main") {
-                let _ = w.with_webview(|pv| {
-                    if let Err(e) = pengaman::keraskan(&pv, pengaman::Jenis::Utama, None) {
+                let h = app.handle().clone();
+                let _ = w.with_webview(move |pv| {
+                    let pulihkan: Box<dyn Fn(pengaman::Gagal)> = Box::new(move |g| pulihkan_jendela(&h, g));
+                    if let Err(e) = pengaman::keraskan(&pv, pengaman::Jenis::Utama, None, Some(pulihkan)) {
                         store::catat_kejadian(&e);
                     }
                 });
@@ -5674,7 +5914,12 @@ fn main() {
             jendela_aksi,
             jendela_maks,
             jendela_penuh,
-            fflag_simpan,
+            fflag_preset_simpan,
+            fflag_preset_hapus,
+            fflag_pakai,
+            fflag_terapkan,
+            bisu_luncur,
+            set_bisu_luncur,
             versi_roblox_terbaru,
             periksa_versi_roblox,
             unduh_versi_roblox,
@@ -5730,6 +5975,9 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("failed to start the application")
         .run(|_, e| {
+            if let tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit = e {
+                pulih::tandai_keluar();
+            }
             if let tauri::RunEvent::Exit = e {
                 login::sapu_kotor();
             }

@@ -290,6 +290,16 @@ pub struct Store {
     #[serde(default)]
     pub fflags_pernah: Vec<String>,
     #[serde(default)]
+    pub fflag_preset: Vec<crate::fflag::PresetFlag>,
+    #[serde(default)]
+    pub fflag_dipakai: String,
+    #[serde(default)]
+    pub fflag_mati: bool,
+    #[serde(default)]
+    pub bisu_luncur: bool,
+    #[serde(default)]
+    pub bisu_utama: bool,
+    #[serde(default)]
     pub tema: Tema,
     #[serde(default)]
     pub target_terakhir: Option<TargetLuncur>,
@@ -670,6 +680,10 @@ pub fn pangkas_crash_log(isi: &str) -> String {
     if simpan.is_empty() { String::new() } else { format!("{}\n", simpan.join("\n")) }
 }
 
+fn detik_kini() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
 pub fn catat_kejadian(pesan: &str) {
     let detik = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -828,13 +842,20 @@ impl Store {
     pub fn load() -> Self {
         let path = data_file();
         match std::fs::read(&path) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self { grafis_ringan: true, ..Self::default() },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                let mut s = Self { grafis_ringan: true, ..Self::default() };
+                crate::fflag::siapkan(&mut s, detik_kini());
+                s
+            }
             Err(e) => Store {
                 muat: StatusMuat::TakTerbaca { cadangan: String::new(), sebab: format!("could not open it ({e})") },
                 ..Default::default()
             },
             Ok(b) => {
                 let mut s = muat_teks(&String::from_utf8_lossy(&b), &path);
+                if !matches!(s.muat, StatusMuat::TakTerbaca { .. }) {
+                    crate::fflag::siapkan(&mut s, detik_kini());
+                }
                 if let Some(t) = s.cap_tulis.take() {
                     if !s.cap_kami.contains(&t) {
                         s.cap_kami.push(t);

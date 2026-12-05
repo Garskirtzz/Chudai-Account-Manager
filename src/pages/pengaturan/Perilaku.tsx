@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Keyboard, Loader2, Send, Trash2 } from '@/components/ikon'
 import { api } from '@/api/api'
-import type { AcaraDiscord, StatusDiscord, StatusHello, StatusTrim } from '@/api/types'
+import type { AcaraDiscord, SetelanBisu, StatusDiscord, StatusHello, StatusTrim } from '@/api/types'
 import { beriTahu } from '@/stores/cam'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { useUIStore } from '@/stores/uiStore'
+import { muatFlag, presetDari, useFlag } from '@/stores/fflag'
 import { Button } from '@/components/ui/Button'
 import { Checkbox, Switch } from '@/components/ui/Controls'
 import { Select } from '@/components/ui/Select'
@@ -48,12 +50,17 @@ function statusTrim(t: StatusTrim) {
 }
 
 export function Perilaku() {
+  const navigate = useNavigate()
+  const flag = useFlag((x) => x.view)
+  const [bisu, setBisu] = useState<SetelanBisu | null>(null)
   const [tray, setTray] = useState<boolean | null>(null)
   const [ringan, setRingan] = useState<boolean | null>(null)
   const [trim, setTrim] = useState<StatusTrim | null>(null)
   useEffect(() => {
     api.tutupKeTray().then((v) => setTray(!!v), () => setTray(false))
     api.grafisRingan().then((v) => setRingan(!!v), () => setRingan(false))
+    api.bisuLuncur().then(setBisu, () => setBisu({ aktif: false, utama: false }))
+    void muatFlag()
     let hidup = true
     const baca = () => api.trimLatar().then((v) => hidup && setTrim(v), () => {})
     baca()
@@ -63,6 +70,14 @@ export function Perilaku() {
   return (
     <div className="space-y-4">
       <Bagian judul="Launching">
+        <Baris
+          judul="Fast Flags at launch"
+          ket={!flag ? 'Loading…' : flag.terapkan ? (
+            <><span translate={presetDari(flag, flag.dipakai)?.bawaan ? undefined : 'no'}>{presetDari(flag, flag.dipakai)?.nama}</span> is written before every launch.</>
+          ) : 'Off: Roblox uses its own settings.'}
+        >
+          <Button size="md" variant="secondary" onClick={() => navigate('/fast-flags')}>Open Fast Flags</Button>
+        </Baris>
         <Baris judul="Light graphics" ket="Launch clients with low graphics. FPS and RAM limits are not changed. Main and Full quality accounts keep their own Roblox graphics. Applies from the next launch.">
           <Switch
             checked={!!ringan}
@@ -78,6 +93,40 @@ export function Perilaku() {
             }}
           />
         </Baris>
+        <Baris judul="Mute Roblox on launch" ket="Each Roblox client starts muted in the Windows volume mixer as soon as its sound starts. Your Windows volume and Roblox’s own volume setting aren’t changed. Applies from the next launch.">
+          <Switch
+            checked={!!bisu?.aktif}
+            disabled={!bisu}
+            data-bisu-luncur=""
+            aria-label="Mute Roblox on launch"
+            onCheckedChange={async (v) => {
+              try {
+                setBisu(await api.setBisuLuncur(v, !!bisu?.utama))
+                beriTahu(v ? 'Roblox clients start muted from the next launch.' : 'Roblox clients keep their sound from the next launch.', 'benar')
+              } catch (e) {
+                beriTahu(String(e), 'salah')
+              }
+            }}
+          />
+        </Baris>
+        {bisu?.aktif ? (
+          <Isi>
+            <label className="flex cursor-pointer items-center gap-2.5 text-sm text-content-secondary">
+              <Checkbox
+                checked={!bisu.utama}
+                aria-label="Keep sound for the Main account"
+                onCheckedChange={async (v) => {
+                  try {
+                    setBisu(await api.setBisuLuncur(true, v !== true))
+                  } catch (e) {
+                    beriTahu(String(e), 'salah')
+                  }
+                }}
+              />
+              Keep sound for the Main account
+            </label>
+          </Isi>
+        ) : null}
       </Bagian>
 
       <Bagian judul="Memory" kanan={trim?.aktif ? <span className="text-success">{statusTrim(trim)}</span> : trim ? 'Off' : null}>

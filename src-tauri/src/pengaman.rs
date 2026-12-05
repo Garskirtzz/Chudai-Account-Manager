@@ -82,6 +82,20 @@ fn nama_sebab(r: COREWEBVIEW2_PROCESS_FAILED_REASON) -> &'static str {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Gagal {
+    Tampilan,
+    Peramban,
+}
+
+pub fn gagal_dari(k: COREWEBVIEW2_PROCESS_FAILED_KIND) -> Option<Gagal> {
+    match k.0 {
+        0 => Some(Gagal::Peramban),
+        1 => Some(Gagal::Tampilan),
+        _ => None,
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Jenis {
     Utama,
     Login,
@@ -101,7 +115,7 @@ pub fn target_memori(w: &tauri::WebviewWindow, rendah: bool) {
     }
 }
 
-pub fn keraskan(pv: &tauri::webview::PlatformWebview, jenis: Jenis, profil: Option<&std::path::Path>) -> Result<(), String> {
+pub fn keraskan(pv: &tauri::webview::PlatformWebview, jenis: Jenis, profil: Option<&std::path::Path>, pulihkan: Option<Box<dyn Fn(Gagal)>>) -> Result<(), String> {
     let r: windows_core::Result<Result<(), String>> = (|| unsafe {
         let wv: ICoreWebView2 = pv.controller().CoreWebView2()?;
         let s = wv.Settings()?;
@@ -155,7 +169,11 @@ pub fn keraskan(pv: &tauri::webview::PlatformWebview, jenis: Jenis, profil: Opti
                     let desk = teks(desk);
                     baris.push_str(&format!(" ({}, exit code {kode:#x}{})", nama_sebab(r), if desk.is_empty() { String::new() } else { format!(", {desk}") }));
                 }
+                baris.push_str(&format!(" | {}", crate::sumber::ringkas_memori()));
                 crate::store::catat_kejadian(&baris);
+                if let (Some(f), Some(g)) = (pulihkan.as_ref(), gagal_dari(k)) {
+                    f(g);
+                }
             }
             Ok(())
         }));
@@ -254,7 +272,7 @@ pub async fn siapkan_situs_jendela(
 ) -> Result<u32, String> {
     let (kirim, terima) = tokio::sync::oneshot::channel();
     w.with_webview(move |pv| {
-        let r = keraskan(&pv, Jenis::Situs, Some(&profil))
+        let r = keraskan(&pv, Jenis::Situs, Some(&profil), None)
             .and_then(|_| siapkan_situs(&pv, &cookie, &pola_uji).map_err(|e| format!("WebView2 setup failed: {e}")));
         let _ = kirim.send(r);
     })
@@ -340,7 +358,7 @@ pub async fn siapkan_login_jendela(w: &tauri::WebviewWindow, profil: std::path::
     let r = w.with_webview(move |pv| {
         let mut pid = 0u32;
         let _ = unsafe { pv.controller().CoreWebView2().and_then(|wv| wv.BrowserProcessId(&mut pid)) };
-        let r = keraskan(&pv, Jenis::Login, Some(&profil)).and_then(|_| {
+        let r = keraskan(&pv, Jenis::Login, Some(&profil), None).and_then(|_| {
             unsafe { pv.controller().CoreWebView2().and_then(|wv| hapus_cookie_auth(&wv)) }.map_err(|e| format!("WebView2 setup failed: {e}"))
         });
         let _ = kirim.send((Some(pid).filter(|p| *p != 0), r));

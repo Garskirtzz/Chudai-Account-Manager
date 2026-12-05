@@ -73,16 +73,44 @@ export function SegmentedControl<T extends string>({
   ariaLabel?: string
   disabled?: boolean
 }) {
+  const akar = React.useRef<HTMLDivElement>(null)
+  const [pil, setPil] = React.useState<{ x: number; w: number; gerak: boolean } | null>(null)
+  const ukur = React.useCallback((gerak: boolean) => {
+    const el = akar.current?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    setPil((lama) => {
+      if (!el || !el.offsetWidth) return null
+      if (lama && lama.x === el.offsetLeft && lama.w === el.offsetWidth) return lama
+      return { x: el.offsetLeft, w: el.offsetWidth, gerak: gerak && !!lama }
+    })
+  }, [])
+  React.useLayoutEffect(() => ukur(true), [value, options.length, ukur])
+  React.useEffect(() => {
+    const ro = new ResizeObserver(() => ukur(false))
+    if (akar.current) ro.observe(akar.current)
+    return () => ro.disconnect()
+  }, [ukur])
   return (
     <div
+      ref={akar}
       role="group"
       aria-label={ariaLabel}
       className={cn(
-        'inline-flex items-center rounded-md border border-line bg-app/50 p-[2px]',
+        'relative inline-flex items-center rounded-md border border-line bg-app/50 p-[2px]',
         disabled && 'pointer-events-none opacity-50',
         className,
       )}
     >
+      {pil ? (
+        <span
+          aria-hidden
+          data-pil-segmen=""
+          className={cn(
+            'pointer-events-none absolute bottom-[2px] left-0 top-[2px] rounded-[5px] bg-surface-3 shadow-[0_1px_2px_rgba(0,0,0,0.25)] ring-1 ring-inset ring-white/[0.04]',
+            pil.gerak && 'transition-[transform,width] duration-500 ease-pegas',
+          )}
+          style={{ width: pil.w, transform: `translateX(${pil.x}px)` }}
+        />
+      ) : null}
       {options.map((option) => {
         const selected = option.value === value
         return (
@@ -93,10 +121,10 @@ export function SegmentedControl<T extends string>({
             aria-pressed={selected}
             onClick={() => onValueChange(option.value)}
             className={cn(
-              'inline-flex select-none items-center justify-center gap-1.5 rounded-[5px] px-2.5 font-medium transition-colors',
+              'relative inline-flex select-none items-center justify-center gap-1.5 rounded-[5px] px-2.5 font-medium transition-colors duration-300',
                size === 'sm' ? 'min-h-6 px-2.5 py-1 text-xs' : 'min-h-7 px-2.5 py-1 text-xs',
               selected
-                ? 'bg-surface-3 text-content-primary shadow-[0_1px_2px_rgba(0,0,0,0.25)] ring-1 ring-inset ring-white/[0.04]'
+                ? cn('text-content-primary', !pil && 'bg-surface-3 shadow-[0_1px_2px_rgba(0,0,0,0.25)] ring-1 ring-inset ring-white/[0.04]')
                 : 'text-content-muted hover:bg-surface-2/60 hover:text-content-secondary',
             )}
           >

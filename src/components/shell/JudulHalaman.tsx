@@ -8,6 +8,7 @@ import { Tooltip } from '@/components/ui/Tooltip'
 import { TabGaris } from '@/components/ui/TabGaris'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/DropdownMenu'
 import { halamanDari } from './navigasi'
+import { StripFlag } from '@/pages/flag/NavFlag'
 
 export function TombolSidebar({ className }: { className?: string }) {
   const toggle = useUIStore((s) => s.toggleSidebar)
@@ -45,6 +46,7 @@ export function JudulHalaman() {
         <TombolSidebar />
         <h1 className="whitespace-nowrap text-md font-semibold tracking-[-0.01em] text-content-primary">{halaman.label}</h1>
       </div>
+      {halaman.path === '/fast-flags' ? <StripFlag /> : null}
       {sub.length ? (
         <TabGaris
           bungkus

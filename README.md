@@ -2,7 +2,7 @@
 
 A Windows desktop app for managing several Roblox accounts and launching them into the same game or server.
 
-Version 0.15.5. Built with [Tauri 2](https://tauri.app), React 18, TypeScript, Vite, Tailwind CSS 3 and Radix UI.
+Version 0.15.6. Built with [Tauri 2](https://tauri.app), React 18, TypeScript, Vite, Tailwind CSS 3 and Radix UI.
 
 ## Features
 

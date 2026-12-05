@@ -331,6 +331,25 @@ pub fn memori_sistem(snap: &[Proses]) -> MemoriSistem {
     hasil
 }
 
+pub fn ringkas_memori() -> String {
+    let mut m = unsafe { std::mem::zeroed::<MemoryStatusEx>() };
+    m.panjang = std::mem::size_of::<MemoryStatusEx>() as u32;
+    if unsafe { GlobalMemoryStatusEx(&mut m) } == 0 {
+        return "PC memory: not readable".into();
+    }
+    teks_memori(m.fisik_total, m.fisik_tersedia, m.beban, m.commit_batas, m.commit_tersedia)
+}
+
+fn teks_memori(fisik_total: u64, fisik_tersedia: u64, beban: u32, commit_batas: u64, commit_tersedia: u64) -> String {
+    let mb = |b: u64| b / 1_048_576;
+    let dipakai = commit_batas.saturating_sub(commit_tersedia);
+    let persen = if commit_batas == 0 { 0 } else { (dipakai as u128 * 100 / commit_batas as u128) as u64 };
+    format!(
+        "PC memory: RAM {} of {} MB free (load {beban}%), commit {} of {} MB used ({persen}%), {} MB commit left",
+        mb(fisik_tersedia), mb(fisik_total), mb(dipakai), mb(commit_batas), mb(commit_tersedia)
+    )
+}
+
 static PEMANTAU: Mutex<Option<Pemantau>> = Mutex::new(None);
 
 pub fn ukur() -> Laporan {
