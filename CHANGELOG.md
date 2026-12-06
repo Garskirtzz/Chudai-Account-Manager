@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.15.9 — 6 Dec 2026
+
+- **A closed or full server no longer stops an account from launching.** When an account's own launch target or the main launch target points to a server that has closed or is full, CAM now launches the account into the same game on another server, using that game's server rule in the Launch plan (Roblox picks, Emptiest, All together or Own private server). Rejoin last server does the same and lets Roblox pick the server. The Output says which server was skipped and why. Before, the account failed with "That server no longer exists" and Roblox never opened.
+- **"Your account" in an account's own target now follows that account.** Picking one of your playing accounts as another account's own target no longer saves the server it is in right now. Each Launch joins the server that account is in at that moment. If it isn't in a game, is in a private server, or was removed, the account joins the saved game instead. The Accounts details card and the Launch plan show **Following <account>**.
+- **Backups keep who follows whom.** Restoring a .cambak backup now points each "Following" target to the right account on this PC.
+
+## 0.15.8 — 6 Dec 2026
+
+- **Use goes straight to Accounts.** Picking a server with **Use** on the Servers page (Browse, Use best server, Saved, Private, and Private servers › Use as launch target) now opens Accounts and shows a message that the server is the launch target, so you can tick accounts and press Launch.
+- **Server column in Monitor.** Each client shows the game and server it is in, and how many of your clients share that server. Select a client to copy the server's join link or Job ID, or to use it as the launch target for other accounts. A client that is still joining, or has left or been disconnected, shows no server.
+- **Fast Flags panel folds smoothly.** Folding the sidebar on the Fast Flags page now fades the panel like the other pages, instead of squeezing its text.
+
 ## 0.15.7 — 6 Dec 2026
 
 - **Launch moves on when a Roblox client closes before it joins.** Before, the next account waited up to 2 minutes for a client that had already closed. Now the account is marked **Failed** ("The Roblox client closed before it joined.") and the next one starts. If you cancel while such a client is already gone, the account is counted as Failed, not Launched.

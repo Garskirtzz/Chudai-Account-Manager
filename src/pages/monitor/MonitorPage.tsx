@@ -1,10 +1,11 @@
 import { atributGame } from '@/utils/namaGame'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AppWindow, ArrowDown, ArrowUp, ChevronDown, ChevronRight, Columns, OctagonX, Play, Power, X } from '@/components/ikon'
+import { AppWindow, ArrowDown, ArrowUp, ChevronDown, ChevronRight, Columns, Copy, Crosshair, Link, OctagonX, Play, Power, X } from '@/components/ikon'
 import { api } from '@/api/api'
 import type { Kapasitas, KlienAkun, LaporanSumber, StatusKlienKebijakan, StatusMonitor, SumberKlien } from '@/api/types'
-import { beriTahu, useCam } from '@/stores/cam'
+import { beriTahu, pilihServer, salinTeks, useCam } from '@/stores/cam'
+import { tautanServer } from '@/lib/tautan'
 import { useUIStore } from '@/stores/uiStore'
 import { clamp, cn } from '@/utils/cn'
 import { BilahAksi } from '@/components/shared/PageHeader'
@@ -376,10 +377,11 @@ function BatangRam({ total, terpakai, roblox, anggaran }: { total: number; terpa
   )
 }
 
-type KunciTampil = KunciKolom | 'akun' | 'status' | 'versi' | 'batas'
+type KunciTampil = KunciKolom | 'akun' | 'status' | 'server' | 'versi' | 'batas'
 const KOLOM: { k: KunciTampil; label: string; track: string; min: number; kanan?: boolean; ket?: string }[] = [
   { k: 'akun', label: 'Account', track: 'minmax(9rem,1.3fr)', min: 144 },
   { k: 'status', label: 'Status', track: 'minmax(8rem,1fr)', min: 128 },
+  { k: 'server', label: 'Server', track: 'minmax(9.5rem,1.1fr)', min: 152, ket: 'The game and server this client is in, from its log. Select a row to copy the join link or Job ID, or to launch other accounts there.' },
   { k: 'cpu', label: 'CPU', track: 'minmax(6.5rem,0.8fr)', min: 104, ket: 'Share of the whole CPU (all cores), like Task Manager.' },
   { k: 'fisik', label: 'Physical RAM (est.)', track: 'minmax(8rem,0.9fr)', min: 128, ket: 'Estimated RAM this client really occupies: its private pages in RAM, plus its share of shared pages (split across Roblox clients), plus its share of Windows\' compressed memory. An estimate; see the note below.' },
   { k: 'privat', label: 'Private', track: '5.5rem', min: 88, kanan: true, ket: "Private pages in RAM: exactly this client's, nobody else's (Task Manager's Memory column)." },
@@ -414,7 +416,7 @@ const GRUP_KOLOM: { judul: string; kunci: string[] }[] = [
   { judul: 'Memory', kunci: ['fisik', 'privat', 'bersama', 'kompresi', 'commit', 'luar'] },
   { judul: 'CPU and GPU', kunci: ['cpu', 'gpu', 'vram'] },
   { judul: 'Disk and network', kunci: ['baca', 'tulis'] },
-  { judul: 'Client', kunci: ['up', 'rejoin', 'batas', 'versi'] },
+  { judul: 'Client', kunci: ['server', 'up', 'rejoin', 'batas', 'versi'] },
 ]
 
 function PilihKolom({ pilihan, onUbah, tersembunyi }: { pilihan: string[]; onUbah: (k: string[]) => void; tersembunyi: string[] }) {
@@ -477,6 +479,8 @@ function TabelKlien({ baris, lebar, urut, onUrut, pilih, onPilih, kini, kebijaka
   const maksCpu = Math.max(1, ...baris.map((b) => b.s.cpu || 0))
   const maksRam = Math.max(1, ...baris.map((b) => b.s.fisik_perkiraan_mb || 0))
   const bisaUrut = (k: string): k is KunciKolom => k in NILAI
+  const perServer = new Map<string, number>()
+  for (const b of baris) if (b.p?.job_id && !b.p.pribadi) perServer.set(b.p.job_id, (perServer.get(b.p.job_id) ?? 0) + 1)
   return (
     <div role="grid" aria-label="Running Roblox clients" onPointerEnter={() => onTahan(true)} onPointerLeave={() => onTahan(false)} onFocus={() => onTahan(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onTahan(false) }}>
       <div role="row" className="sticky top-0 z-10 grid border-b border-line bg-surface-1 px-2 text-xs font-medium text-content-muted" style={{ gridTemplateColumns: template }}>
@@ -486,7 +490,7 @@ function TabelKlien({ baris, lebar, urut, onUrut, pilih, onPilih, kini, kebijaka
               <button type="button" title={c.ket} onClick={() => onUrut(c.k as KunciKolom)} className={cn('inline-flex items-center gap-1 py-2 hover:text-content-primary', urut?.k === c.k && 'text-content-secondary')}>
                 {c.label}{urut?.k === c.k ? urut.arah === 'turun' ? <ArrowDown className="h-3 w-3" /> : <ArrowUp className="h-3 w-3" /> : null}
               </button>
-            ) : <span className="inline-block py-2">{c.label}</span>}
+            ) : <span className="inline-block py-2" title={c.ket}>{c.label}</span>}
           </div>
         ))}
         <div />
@@ -520,6 +524,8 @@ function TabelKlien({ baris, lebar, urut, onUrut, pilih, onPilih, kini, kebijaka
                   return <AngkaHidup key={c.k} nilai={NILAI[c.k](b)} format={laju} className="tnum px-2 text-right text-content-secondary" />
                 case 'batas':
                   return <span key={c.k} className="min-w-0 px-2"><StatusKebijakan k={kebijakan[b.pid]} /></span>
+                case 'server':
+                  return <SelServer key={c.k} p={b.p} n={b.p?.job_id ? perServer.get(b.p.job_id) ?? 0 : 0} />
                 case 'versi':
                   return <span key={c.k} className={cn('min-w-0 truncate px-2 text-xs', v.tone)} title={b.a?.exe || '(path unreadable)'}>{v.teks}</span>
                 default:
@@ -532,6 +538,42 @@ function TabelKlien({ baris, lebar, urut, onUrut, pilih, onPilih, kini, kebijaka
           </div>
         )
       })}
+    </div>
+  )
+}
+
+function SelServer({ p, n }: { p?: StatusMonitor; n: number }) {
+  if (!p?.job_id) return <span className="min-w-0 px-2 text-content-muted" title={p ? 'Not in a server yet.' : "Started outside CAM or before CAM was opened: CAM doesn't follow its log."}>—</span>
+  return (
+    <span className="min-w-0 px-2" data-sel-server={p.job_id} title={p.pribadi ? 'Private server' : `Job ID ${p.job_id}`}>
+      <span className="block truncate text-content-primary" translate={atributGame(p.game_name)}>{p.game_name || `Place ${p.place_id ?? ''}`}</span>
+      <span className="flex min-w-0 items-center gap-1.5 text-xs text-content-muted">
+        <span className="tnum truncate">{p.pribadi ? 'Private server' : `Server ${p.job_id.slice(0, 8)}…`}</span>
+        {!p.pribadi && n > 1 ? <span className="shrink-0 rounded bg-accent/10 px-1 text-accent" data-sama-server>{`${n} here`}</span> : null}
+      </span>
+    </span>
+  )
+}
+
+function BagianServer({ p }: { p: StatusMonitor }) {
+  const navigate = useNavigate()
+  const place = p.place_id ?? 0
+  const Baris3 = ({ l, v, mono, tr }: { l: string; v: string; mono?: boolean; tr?: 'no' }) => <div className="grid grid-cols-[minmax(5rem,auto)_1fr] gap-x-3 py-1 text-sm"><span className="text-content-muted">{l}</span><span className={cn('min-w-0 break-all text-right text-content-primary', mono && 'font-mono text-xs leading-5')} translate={tr}>{v}</span></div>
+  return (
+    <div className="border-b border-line-subtle px-4 py-3" data-bagian-server>
+      <h3 className="mb-1 text-xs font-semibold text-content-secondary">Server</h3>
+      <Baris3 l="Game" v={p.game_name || `Place ${place}`} tr={p.game_name ? 'no' : undefined} />
+      <Baris3 l="Place ID" v={String(place)} />
+      <Baris3 l={p.pribadi ? 'Server' : 'Job ID'} v={p.pribadi ? 'Private server' : p.job_id} mono={!p.pribadi} />
+      {p.pribadi ? (
+        <p className="mt-1 text-xs leading-[18px] text-content-muted">A private server can't be joined by its Job ID. Use its invite link (Servers › Private servers).</p>
+      ) : (
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" onClick={() => void salinTeks('Server link', tautanServer(place, p.job_id))} title="A link anyone can open to join this server"><Link className="h-3.5 w-3.5" />Copy link</Button>
+          <Button size="sm" variant="ghost" onClick={() => void salinTeks('Job ID', p.job_id)}><Copy className="h-3.5 w-3.5" />Copy Job ID</Button>
+          <Button size="sm" variant="ghost" onClick={() => { pilihServer({ placeId: place, jobId: p.job_id, gameName: p.game_name, gameIcon: '' }); navigate('/accounts') }} title="Launch other accounts into this server"><Crosshair className="h-3.5 w-3.5" />Use as launch target</Button>
+        </div>
+      )}
     </div>
   )
 }
@@ -575,12 +617,13 @@ function DetailKlien({ b, tren, kini, kebijakan, versi, onTutup, onTutupKlien, o
           <p className="truncate text-sm text-content-muted"><span translate={atributGame(b.p?.game_name)}>{b.p?.game_name || '—'}</span> · PID {b.pid}</p>
           <div className="mt-2" title={b.p?.alasan || undefined}><StatusLabel tone={tone}>{label}</StatusLabel></div>
           {b.p?.alasan ? <p className="mt-1 text-xs text-content-muted">{b.p.alasan}</p> : null}
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-3 flex flex-wrap gap-2" data-aksi-klien>
             <Button size="sm" variant="secondary" disabled={hwnd == null} onClick={() => hwnd != null && void api.fokusJendela(hwnd).catch((e) => beriTahu(String(e), 'salah'))}><AppWindow className="h-3.5 w-3.5" />Bring to front</Button>
             <Button size="sm" variant="ghost" onClick={onTutupKlien}><X className="h-3.5 w-3.5" />Close (not rejoined)</Button>
             {akunAda ? <Button size="sm" variant="ghost" onClick={onAkun}>Open account</Button> : null}
           </div>
         </div>
+        {b.p?.job_id ? <BagianServer p={b.p} /> : null}
         <div className="space-y-4 border-b border-line-subtle px-4 py-3">
           <div><p className="mb-1 flex justify-between text-xs font-medium text-content-secondary"><span>CPU (of whole PC)</span><span className="tnum text-content-primary">{persen(s.cpu)}</span></p><Tren nilai={tren?.cpu ?? []} nol lantai={5} label="CPU, last 2 minutes" satuan={(v) => `${v.toFixed(1)}%`} waktu={kini * 1000} /></div>
           <div><p className="mb-1 flex justify-between text-xs font-medium text-content-secondary"><span>Physical RAM (est.)</span><span className="tnum text-content-primary">{mb(s.fisik_perkiraan_mb)}</span></p><Tren nilai={tren?.fisik ?? []} lantai={64} label="Physical RAM, last 2 minutes" satuan={(v) => mb(v)} waktu={kini * 1000} /></div>

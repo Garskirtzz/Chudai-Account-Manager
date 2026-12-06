@@ -215,6 +215,8 @@ export const KAMUS_RUST = {
   "Enter a username or profile link.": "Masukkan username atau tautan profil.",
   "No usable account selected.": "Tidak ada akun terpilih yang bisa dipakai.",
   "That server no longer exists.": "Server itu sudah tidak ada.",
+  "An account can't follow itself.": "Akun tidak bisa mengikuti dirinya sendiri.",
+  "That account no longer exists.": "Akun itu sudah tidak ada.",
   "That server is full.": "Server itu penuh.",
   "Could not reach Roblox to check the server.": "Roblox tidak bisa dihubungi untuk memeriksa server.",
   "No usable account: every account is signed out or restricted by Roblox.": "Tidak ada akun yang bisa dipakai: semua akun sudah keluar atau dibatasi Roblox.",

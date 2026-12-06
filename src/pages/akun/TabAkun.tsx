@@ -19,6 +19,8 @@ import { AvatarAkun, LencanaStatus, toneStatus } from '@/components/akun/bagian'
 import { Bagian, jenisServer } from './TabLuncur'
 
 
+const cadanganIkut = (t: { game_name: string; place_id: string }) => t.game_name || (t.place_id ? `Place ${t.place_id}` : '')
+
 function Prop({ nama, title, hint, children }: { nama: string; title?: string; hint?: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-[minmax(7rem,38%)_1fr] items-start gap-x-3 py-1" title={title}>
@@ -201,8 +203,8 @@ export function KartuDetail({ a }: { a: Akun | null }) {
           <Prop nama="Own target" title="When accounts launch together, this account joins its own game or server instead of the launch target, so one Launch can send accounts into different games." hint={a.target_sendiri ? undefined : 'Uses the launch target.'}>
             {a.target_sendiri ? (
               <span className="min-w-0 flex-1" data-target-sendiri>
-                <span className="block truncate" translate="no" title={namaTargetSendiri(a.target_sendiri)}>{namaTargetSendiri(a.target_sendiri)}</span>
-                <span className="block text-xs text-content-muted">{a.target_sendiri.ikuti ? "Joins that player's server" : jenisServer(a.target_sendiri).teks}</span>
+                <span className="block truncate" translate={a.target_sendiri.ikuti || a.target_sendiri.ikuti_akun ? undefined : 'no'} title={namaTargetSendiri(a.target_sendiri)}>{namaTargetSendiri(a.target_sendiri)}</span>
+                <span className="block text-xs text-content-muted">{a.target_sendiri.ikuti ? "Joins that player's server" : a.target_sendiri.ikuti_akun ? (cadanganIkut(a.target_sendiri) ? `Joins its server, else ${cadanganIkut(a.target_sendiri)}` : 'Joins its server') : jenisServer(a.target_sendiri).teks}</span>
               </span>
             ) : (
               <span className="flex-1 text-content-muted">Launch target</span>

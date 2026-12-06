@@ -827,7 +827,9 @@ export async function segarkanSemua() {
   )
 }
 
-export const namaTargetSendiri = (t: TargetLuncur) => (t.ikuti ? `Following ${t.ikuti}` : t.game_name || (t.place_id ? `Place ${t.place_id}` : 'Private server link'))
+export const namaTargetSendiri = (t: TargetLuncur) => (t.ikuti ? `Following ${t.ikuti}`
+  : t.ikuti_akun ? `Following ${get().akun.find((a) => a.id === t.ikuti_akun)?.alias || 'a removed account'}`
+    : t.game_name || (t.place_id ? `Place ${t.place_id}` : 'Private server link'))
 
 export async function pasangTargetSendiri(ids: string[]) {
   const p = get().param
@@ -1000,11 +1002,11 @@ export async function hapusServerTersimpan(s: ServerTersimpan) {
   }
 }
 
-export function pilihServer(v: { placeId: string | number; jobId: string; linkCode?: string; gameName: string; gameIcon: string; nama?: string }) {
+export function pilihServer(v: { placeId: string | number; jobId: string; linkCode?: string; gameName: string; gameIcon: string; nama?: string }, pesan?: string) {
   set((s) => ({
     param: { ...s.param, placeId: String(v.placeId), jobId: v.jobId, linkCode: v.linkCode ?? '', gameName: v.gameName || '', gameIcon: v.gameIcon || '', ikuti: '' },
   }))
-  beriTahu(v.nama ? `Private server ${v.nama} set as the launch target.` : `Server ${v.jobId} set as the launch target.`)
+  beriTahu(pesan || (v.nama ? `Private server ${v.nama} is the launch target.` : `Server ${v.jobId.slice(0, 8)}… in ${v.gameName || `Place ${v.placeId}`} is the launch target. Tick accounts, then Launch.`), 'benar')
 }
 
 export function pilihGame(g: { place_id: number; game_name: string; icon_url: string }) {

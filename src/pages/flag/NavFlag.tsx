@@ -25,6 +25,8 @@ import { Dialog, DialogBody, DialogContent, DialogFooter } from '@/components/ui
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/DropdownMenu'
 import { JudulDialog, kelasInput } from '@/components/dialog/kecil'
 import { IZIN } from './izin'
+import { GERAK } from '@/components/shell/ItemMenu'
+import { LEBAR_DETAIL } from '@/components/shell/navigasi'
 
 function TandaPakai({ p }: { p: PresetFlag }) {
   const v = useFlag((s) => s.view)
@@ -38,7 +40,7 @@ function TandaPakai({ p }: { p: PresetFlag }) {
 
 const IkonPreset = ({ p, className }: { p: PresetFlag; className?: string }) => (p.bawaan ? <Lock className={className} /> : <Flag className={className} />)
 
-export function NavFlag() {
+export function NavFlag({ lipat = false }: { lipat?: boolean }) {
   const view = useFlag((s) => s.view)
   const pilih = useFlag((s) => s.pilih)
   const sibuk = useFlag((s) => s.sibuk)
@@ -48,7 +50,7 @@ export function NavFlag() {
   const bawaan = view.preset.filter((p) => p.bawaan)
   const simpan = view.preset.filter((p) => !p.bawaan)
   return (
-    <div className="flex flex-col gap-4" data-nav-flag>
+    <div className={cn('flex shrink-0 flex-col gap-4 transition-opacity', GERAK, lipat ? 'opacity-0' : 'opacity-100')} style={{ width: LEBAR_DETAIL - 24 }} data-nav-flag>
       <div className="rounded-[10px] border border-line-subtle bg-surface-1 p-3">
         <div className="flex items-center gap-2.5">
           <span className="flex-1 text-sm font-medium text-content-primary">Apply at launch</span>

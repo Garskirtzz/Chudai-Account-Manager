@@ -443,6 +443,8 @@ pub struct StatusMonitor {
     pub masuk_at: Option<i64>,
     pub place_id: Option<u64>,
     pub game_name: String,
+    pub job_id: String,
+    pub pribadi: bool,
     pub rejoin: u32,
 }
 
@@ -463,6 +465,21 @@ pub fn status_dari(f: &Fakta, ada_pid: bool, hang: u32) -> &'static str {
         "menyambung"
     } else {
         "memulai"
+    }
+}
+
+pub fn server_monitor(f: &Fakta) -> String {
+    let di_server = f.di_game && !f.putus && !f.verifikasi && !f.tolak_masuk;
+    if !di_server {
+        return String::new();
+    }
+    f.job.clone().filter(|j| adalah_uuid(j)).unwrap_or_default()
+}
+
+pub fn nama_game_monitor(f: &Fakta, t: &Tujuan) -> String {
+    match f.place {
+        Some(p) if p != t.place_id => String::new(),
+        _ => t.game_name.clone().unwrap_or_default(),
     }
 }
 
@@ -708,7 +725,9 @@ impl Pelacak {
                 sejak: x.sejak,
                 masuk_at: x.masuk_at,
                 place_id: x.fakta.place.or((x.tujuan.place_id > 0).then_some(x.tujuan.place_id)),
-                game_name: x.tujuan.game_name.clone().unwrap_or_default(),
+                game_name: nama_game_monitor(&x.fakta, &x.tujuan),
+                job_id: server_monitor(&x.fakta),
+                pribadi: x.tujuan.pribadi(),
                 rejoin: total.get(&x.akun_id).copied().unwrap_or(0),
             })
             .collect()

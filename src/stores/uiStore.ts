@@ -69,7 +69,7 @@ export const useUIStore = create<UIState>()(
       folderRailWidth: 200,
       monitorDetailOpen: false,
       monitorDetailWidth: 360,
-      monitorKolom: ['cpu', 'fisik', 'up', 'rejoin', 'gpu', 'batas', 'versi'],
+      monitorKolom: ['server', 'cpu', 'fisik', 'up', 'rejoin', 'gpu', 'batas', 'versi'],
       paletteOpen: false,
       shortcutsOpen: false,
       consoleSearch: '',
@@ -104,22 +104,25 @@ export const useUIStore = create<UIState>()(
     }),
     {
       name: 'cam.tataLetak',
-      version: 4,
-      migrate: (persisted) => {
+      version: 5,
+      migrate: (persisted, versi) => {
         const old = (persisted ?? {}) as Partial<UIState>
-        return {
+        const v4 = versi === 4
+        const dasar = {
           sidebarCollapsed: old.sidebarCollapsed ?? false,
-         sidebarWidth: 208,
+          sidebarWidth: v4 ? old.sidebarWidth ?? 208 : 208,
           consoleHeight: old.consoleHeight ?? 224,
           consoleTab: old.consoleTab ?? 'all',
           accountDetailOpen: old.accountDetailOpen ?? false,
-          accountDetailWidth: 320,
-          panelAkunTutup: false,
+          accountDetailWidth: v4 ? old.accountDetailWidth ?? 320 : 320,
+          panelAkunTutup: v4 ? old.panelAkunTutup ?? false : false,
           folderRailOpen: old.folderRailOpen ?? true,
           folderRailWidth: old.folderRailWidth ?? 200,
           monitorDetailOpen: old.monitorDetailOpen ?? false,
           monitorDetailWidth: old.monitorDetailWidth ?? 360,
         }
+        const k = old.monitorKolom
+        return v4 && Array.isArray(k) ? { ...dasar, monitorKolom: k.includes('server') ? k : ['server', ...k] } : dasar
       },
       partialize: (state) => ({
         sidebarCollapsed: state.sidebarCollapsed,

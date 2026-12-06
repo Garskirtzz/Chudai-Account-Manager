@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Ban, Bookmark, BookmarkCheck, ChevronDown, ChevronRight, ChevronUp, CheckCircle2, Clock, Loader2, Lock, Plus, RotateCcw, Server, XCircle } from '@/components/ikon'
+import { Ban, Bookmark, BookmarkCheck, ChevronDown, ChevronRight, ChevronUp, CheckCircle2, Clock, Loader2, Lock, Plus, RotateCcw, Server, Users, XCircle } from '@/components/ikon'
 import type { Akun, SiapPribadi } from '@/api/types'
 import { samarkan } from '@/api/api'
 import { batalkanSisa, luncurkanDaftar, pilihGagal, tanyaMultiDulu, type ModeServer } from '@/logic/luncur'
@@ -31,8 +31,8 @@ function kelompokkan(daftar: Akun[], umum: Tujuan): Grup[] {
   const m = new Map<string, Grup>()
   for (const a of daftar) {
     const t = tujuanAkun(a, umum)
-    const [kunci, jenis]: [string, Grup['jenis']] = !adaTujuan(t) ? ['none', 'none'] : t.ikuti ? [`follow:${t.ikuti.toLowerCase()}`, 'follow'] : t.placeId ? [`game:${t.placeId}`, 'game'] : ['link', 'link']
-    if (!m.has(kunci)) m.set(kunci, { kunci, jenis, t: jenis === 'game' ? { ...t, jobId: '', linkCode: '' } : t, akun: [], tAkun: {} })
+    const [kunci, jenis]: [string, Grup['jenis']] = !adaTujuan(t) ? ['none', 'none'] : t.ikuti ? [`follow:${t.ikuti.toLowerCase()}`, 'follow'] : t.placeId ? [`game:${t.placeId}`, 'game'] : t.ikutiAkun ? [`akun:${t.ikutiAkun}`, 'follow'] : ['link', 'link']
+    if (!m.has(kunci)) m.set(kunci, { kunci, jenis, t: jenis === 'game' ? { ...t, jobId: '', linkCode: '', ikutiAkun: '' } : t, akun: [], tAkun: {} })
     const g = m.get(kunci)!
     g.tAkun[a.id] = t
     if (!g.t.gameName && t.gameName) g.t = { ...g.t, gameName: t.gameName, gameIcon: t.gameIcon || g.t.gameIcon }
@@ -125,7 +125,7 @@ function GrupLuncur({ g, berjalan, statusAkun, onPilih }: { g: Grup; berjalan: b
   const sembunyi = useCam((s) => s.sembunyikanUsername)
   const modeSemua = useModeGame((s) => s.mode)
   const mode: ModeServer = g.jenis === 'game' ? modeSemua[g.t.placeId] ?? '' : ''
-  const bebas = g.akun.filter((a) => { const t = g.tAkun[a.id] ?? g.t; return !t.jobId && !t.linkCode })
+  const bebas = g.akun.filter((a) => { const t = g.tAkun[a.id] ?? g.t; return !t.jobId && !t.linkCode && !t.ikutiAkun })
   const efektif: ModeServer = mode === 'pilih' && bebas.length < 2 ? '' : mode
   const pribadi = useStatusPribadi(g.t.placeId, bebas.map((a) => a.id), g.jenis === 'game' && mode === 'sendiri' && !berjalan)
   const banyak = g.akun.length > 1
@@ -133,7 +133,7 @@ function GrupLuncur({ g, berjalan, statusAkun, onPilih }: { g: Grup; berjalan: b
   const harga = pribadi?.info.harga ?? null
 
   const kanan = g.jenis === 'none' ? null
-    : g.jenis === 'follow' ? <span className="text-xs text-content-muted">Joins that player's server</span>
+    : g.jenis === 'follow' ? <span className="text-xs text-content-muted">{g.t.ikutiAkun ? "Joins that account's server" : "Joins that player's server"}</span>
       : g.jenis === 'link' ? <span className="text-xs text-content-muted">Private server</span>
         : !bebas.length ? <span className="text-xs text-content-muted">Each has its own server</span>
           : berjalan ? <span className="text-xs text-content-muted">{MODE[efektif]}</span>
@@ -168,7 +168,7 @@ function GrupLuncur({ g, berjalan, statusAkun, onPilih }: { g: Grup; berjalan: b
       return <span className={cn('inline-flex items-center gap-1.5', warna)} title={s.pesan || undefined}>{ikon}{teks}</span>
     }
     const t = g.tAkun[a.id] ?? g.t
-    if (g.jenis === 'game' && (t.jobId || t.linkCode)) return <>{t.jobId ? <Server className="h-3.5 w-3.5 shrink-0" /> : <Lock className="h-3.5 w-3.5 shrink-0" />}<span className="truncate">{teksServer(t)}</span></>
+    if (g.jenis === 'game' && (t.jobId || t.linkCode || t.ikutiAkun)) return <>{t.ikutiAkun ? <Users className="h-3.5 w-3.5 shrink-0" /> : t.jobId ? <Server className="h-3.5 w-3.5 shrink-0" /> : <Lock className="h-3.5 w-3.5 shrink-0" />}<span className="truncate" data-ikuti-akun={t.ikutiAkun || undefined}>{teksServer(t)}</span></>
     if (g.jenis !== 'game' || mode !== 'sendiri') return null
     if (pribadi === undefined) return <span className="inline-flex items-center gap-1.5"><Loader2 className="h-3.5 w-3.5 animate-spin" />Checking…</span>
     const x = pribadi?.akun.find((y) => y.akun_id === a.id)
@@ -185,7 +185,7 @@ function GrupLuncur({ g, berjalan, statusAkun, onPilih }: { g: Grup; berjalan: b
   const isiKepala = (
     <>
       <IkonGame nama={g.jenis === 'game' || g.jenis === 'link' ? label : ''} gambar={g.t.gameIcon} besar ikut={g.jenis === 'follow'} />
-      <span className="min-w-0 truncate" translate={g.jenis === 'game' || g.jenis === 'follow' ? 'no' : undefined}>{label}</span>
+      <span className="min-w-0 truncate" translate={g.jenis === 'game' ? 'no' : undefined}>{label}</span>
       <span className="tnum -ml-0.5 shrink-0 text-xs font-medium text-content-muted">{g.akun.length}</span>
     </>
   )

@@ -16,24 +16,27 @@ export interface Tujuan {
   jobId: string
   linkCode: string
   ikuti: string
+  ikutiAkun: string
 }
 
-export const tujuanKosong: Tujuan = { placeId: '', gameName: '', gameIcon: '', jobId: '', linkCode: '', ikuti: '' }
+export const tujuanKosong: Tujuan = { placeId: '', gameName: '', gameIcon: '', jobId: '', linkCode: '', ikuti: '', ikutiAkun: '' }
+
+export const aliasAkun = (id: string) => useCam.getState().akun.find((a) => a.id === id)?.alias || 'a removed account'
 
 export const tujuanUmum = (p: { placeId: string; gameName: string; gameIcon: string; jobId: string; linkCode: string; ikuti: string }): Tujuan => ({
-  placeId: String(p.placeId || ''), gameName: p.gameName || '', gameIcon: p.gameIcon || '', jobId: p.jobId || '', linkCode: p.linkCode || '', ikuti: p.ikuti?.trim() || '',
+  placeId: String(p.placeId || ''), gameName: p.gameName || '', gameIcon: p.gameIcon || '', jobId: p.jobId || '', linkCode: p.linkCode || '', ikuti: p.ikuti?.trim() || '', ikutiAkun: '',
 })
 
 export function tujuanAkun(a: Akun, umum: Tujuan): Tujuan {
   const t = a.target_sendiri
-  if (!t || (!t.place_id && !t.link_code && !t.ikuti)) return umum
-  return { placeId: t.place_id || '', gameName: t.game_name || '', gameIcon: t.game_icon || '', jobId: t.job_id || '', linkCode: t.link_code || '', ikuti: t.ikuti || '' }
+  if (!t || (!t.place_id && !t.link_code && !t.ikuti && !t.ikuti_akun)) return umum
+  return { placeId: t.place_id || '', gameName: t.game_name || '', gameIcon: t.game_icon || '', jobId: t.job_id || '', linkCode: t.link_code || '', ikuti: t.ikuti || '', ikutiAkun: t.ikuti_akun || '' }
 }
 
-export const adaTujuan = (t: Tujuan) => !!(t.ikuti || t.placeId || t.linkCode)
-export const namaTujuan = (t: Tujuan) => (t.ikuti ? `Following ${t.ikuti}` : t.placeId ? t.gameName || `Place ${t.placeId}` : t.linkCode ? 'Private server link' : 'Choose a game')
-export const teksServer = (t: Tujuan) => (t.ikuti ? '' : t.jobId ? `server ${t.jobId.slice(0, 8)}…` : t.linkCode ? 'private server' : '')
-export const sama = (x: Tujuan | null, y: Tujuan | null) => !!x && !!y && x.placeId === y.placeId && x.jobId === y.jobId && x.linkCode === y.linkCode && x.ikuti.toLowerCase() === y.ikuti.toLowerCase()
+export const adaTujuan = (t: Tujuan) => !!(t.ikuti || t.placeId || t.linkCode || t.ikutiAkun)
+export const namaTujuan = (t: Tujuan) => (t.ikuti ? `Following ${t.ikuti}` : t.placeId ? t.gameName || `Place ${t.placeId}` : t.ikutiAkun ? `Following ${aliasAkun(t.ikutiAkun)}` : t.linkCode ? 'Private server link' : 'Choose a game')
+export const teksServer = (t: Tujuan) => (t.ikuti ? '' : t.ikutiAkun ? (t.placeId ? `with ${aliasAkun(t.ikutiAkun)}` : '') : t.jobId ? `server ${t.jobId.slice(0, 8)}…` : t.linkCode ? 'private server' : '')
+export const sama = (x: Tujuan | null, y: Tujuan | null) => !!x && !!y && x.placeId === y.placeId && x.jobId === y.jobId && x.linkCode === y.linkCode && x.ikuti.toLowerCase() === y.ikuti.toLowerCase() && x.ikutiAkun === y.ikutiAkun
 
 export function IkonGame({ nama, gambar, besar, ikut }: { nama: string; gambar?: string; besar?: boolean; ikut?: boolean }) {
   const [gagal, setGagal] = useState(false)
@@ -56,6 +59,7 @@ export function IkonGame({ nama, gambar, besar, ikut }: { nama: string; gambar?:
 export function ChipTujuan({ t, onClick, kecil, ...rest }: { t: Tujuan; onClick: (el: HTMLElement) => void; kecil?: boolean } & Record<`data-${string}`, string>) {
   const ada = adaTujuan(t)
   const sv = teksServer(t)
+  const ikut = !!t.ikuti || (!!t.ikutiAkun && !t.placeId)
   return (
     <button
       type="button"
@@ -68,8 +72,8 @@ export function ChipTujuan({ t, onClick, kecil, ...rest }: { t: Tujuan; onClick:
       )}
       {...rest}
     >
-      <IkonGame nama={ada && !t.ikuti ? namaTujuan(t) : ''} gambar={t.gameIcon} ikut={!!t.ikuti} />
-      <span className="min-w-0 truncate" translate={ada && !t.ikuti ? 'no' : undefined}>{namaTujuan(t)}</span>
+      <IkonGame nama={ada && !ikut ? namaTujuan(t) : ''} gambar={t.gameIcon} ikut={ikut} />
+      <span className="min-w-0 truncate" translate={ada && !ikut ? 'no' : undefined}>{namaTujuan(t)}</span>
       {sv ? <span className="shrink-0 text-xs text-content-muted">· {sv}</span> : null}
       <ChevronDown className="h-3.5 w-3.5 shrink-0 text-content-muted" />
     </button>
@@ -160,14 +164,15 @@ export function PemilihTarget({ jangkar, lingkup, kanan, onTutup }: { jangkar: H
       const ts = daftarAkun.map((a) => tujuanAkun(a, umum))
       return ts.length && ts.every((t) => sama(t, ts[0])) ? ts[0] : null
     })()
-  const g = kini && !kini.ikuti && kini.placeId ? kini : null
+  const g = kini && !kini.ikuti && kini.placeId ? { ...kini, ikutiAkun: '' } : null
   const acuan = satu ?? daftarAkun[0] ?? akun.find((a) => a.id === fokusId) ?? akun[0]
 
   useEffect(() => { if (statusRiwayat !== 'siap') void muatRiwayat() }, [statusRiwayat])
   useEffect(() => {
     if (!acuan) return
     let hidup = true
-    api.calonIkuti(acuan.id).then((d) => { if (hidup) setTeman(Array.isArray(d) ? d.filter((c) => c.status === 'InGame') : []) }, () => { if (hidup) setTeman([]) })
+    const diri = lingkup.jenis === 'akun' ? lingkup.ids : []
+    api.calonIkuti(acuan.id).then((d) => { if (hidup) setTeman(Array.isArray(d) ? d.filter((c) => c.status === 'InGame' && !(c.akun_id && diri.includes(c.akun_id))) : []) }, () => { if (hidup) setTeman([]) })
     return () => { hidup = false }
   }, [acuan?.id])
   useEffect(() => {
@@ -195,7 +200,7 @@ export function PemilihTarget({ jangkar, lingkup, kanan, onTutup }: { jangkar: H
       setParam({ placeId: t.placeId, gameName: t.gameName, gameIcon: t.gameIcon, jobId: t.jobId, linkCode: t.linkCode, ikuti: t.ikuti })
       return
     }
-    const tl: TargetLuncur = { place_id: t.placeId, game_name: t.gameName, game_icon: t.gameIcon, job_id: t.jobId, link_code: t.linkCode, ikuti: t.ikuti, jeda: '', sama: '', fps: '' }
+    const tl: TargetLuncur = { place_id: t.placeId, game_name: t.gameName, game_icon: t.gameIcon, job_id: t.jobId, link_code: t.linkCode, ikuti: t.ikuti, jeda: '', sama: '', fps: '', ikuti_akun: t.ikutiAkun }
     void aturTargetAkun(lingkup.ids, tl)
   }
   const gameItem = (place: string, nama: string, ikon: string, ket?: string): Item => {
@@ -203,14 +208,16 @@ export function PemilihTarget({ jangkar, lingkup, kanan, onTutup }: { jangkar: H
     return { ikon: <IkonGame nama={nama || `Place ${place}`} gambar={ikon} />, judul: nama || `Place ${place}`, ket, tr: true, centang: sama(kini, t), pilih: () => pakai(t) }
   }
   const temanItem = (c: CalonIkuti): Item => c.akun_cam && c.job_id && c.place_id
-    ? { ikon: <AvatarTeman nama={sembunyi ? samarkan(c.username) : c.username} />, judul: sembunyi ? samarkan(c.username) : c.username, tr: true, ket: `Your account · in ${c.lokasi || 'a game'}`, pilih: () => pakai({ ...tujuanKosong, placeId: String(c.place_id), gameName: c.lokasi, jobId: c.job_id }) }
+    ? (lingkup.jenis === 'akun' && c.akun_id
+      ? { ikon: <AvatarTeman nama={sembunyi ? samarkan(c.username) : c.username} />, judul: sembunyi ? samarkan(c.username) : c.username, tr: true, ket: `Your account · in ${c.lokasi || 'a game'} · follows it each launch`, centang: kini?.ikutiAkun === c.akun_id, pilih: () => pakai({ ...tujuanKosong, placeId: String(c.place_id), gameName: /^Place \d+$/.test(c.lokasi) ? '' : c.lokasi, ikutiAkun: c.akun_id }) }
+      : { ikon: <AvatarTeman nama={sembunyi ? samarkan(c.username) : c.username} />, judul: sembunyi ? samarkan(c.username) : c.username, tr: true, ket: `Your account · in ${c.lokasi || 'a game'}`, pilih: () => pakai({ ...tujuanKosong, placeId: String(c.place_id), gameName: c.lokasi, jobId: c.job_id }) })
     : { ikon: <AvatarTeman nama={c.username} />, judul: c.username, tr: true, ket: `Follow · in ${c.lokasi || 'a game'}`, centang: !!kini?.ikuti && kini.ikuti.toLowerCase() === c.username.toLowerCase(), pilih: () => pakai({ ...tujuanKosong, ikuti: c.username }) }
 
   const bagian: Bagian[] = useMemo(() => {
     const b: Bagian[] = []
     if (!kueri) {
       if (g) {
-        const its: Item[] = [{ ikon: <span className={kelasIkon}><Globe className="h-3.5 w-3.5" /></span>, judul: 'Any server', ket: 'The group’s server rule decides', centang: !g.jobId && !g.linkCode, pilih: () => pakai({ ...g, jobId: '', linkCode: '' }) }]
+        const its: Item[] = [{ ikon: <span className={kelasIkon}><Globe className="h-3.5 w-3.5" /></span>, judul: 'Any server', ket: 'The group’s server rule decides', centang: !g.jobId && !g.linkCode && !kini?.ikutiAkun, pilih: () => pakai({ ...g, jobId: '', linkCode: '' }) }]
         if (satu && pribadi === 'muat') its.push({ ikon: <span className={kelasIkon}><Loader2 className="h-3.5 w-3.5 animate-spin" /></span>, judul: 'Checking private servers…', mati: true })
         if (satu && pribadi && pribadi !== 'muat') {
           const x: PribadiAkun | undefined = pribadi.akun[0]
@@ -260,7 +267,7 @@ export function PemilihTarget({ jangkar, lingkup, kanan, onTutup }: { jangkar: H
     }
     b.push({ label: '', item: its })
     return b
-  }, [kueri, g?.placeId, g?.jobId, g?.linkCode, g?.gameName, satu?.id, pribadi, riwayat, serverTersimpan, teman, hasilGame, kini?.placeId, kini?.jobId, kini?.linkCode, kini?.ikuti, sembunyi])
+  }, [kueri, g?.placeId, g?.jobId, g?.linkCode, g?.gameName, satu?.id, pribadi, riwayat, serverTersimpan, teman, hasilGame, kini?.placeId, kini?.jobId, kini?.linkCode, kini?.ikuti, kini?.ikutiAkun, sembunyi])
 
   const belah = !kueri && bagian.some((x) => x.teman) && lebar >= LEBAR_BELAH
   const kiri = belah ? bagian.filter((x) => !x.teman) : bagian

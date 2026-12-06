@@ -819,7 +819,12 @@ fn terapkan_pulih(
             lap.folder_baru += 1;
         }
     }
+    let mut peta_akun: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    let mut disentuh: Vec<String> = Vec::new();
     for (mut a, cookie) in entri {
+        if let Some(l) = s.accounts.iter().find(|x| x.user_id == a.user_id) {
+            peta_akun.insert(a.id.clone(), l.id.clone());
+        }
         let Ok(enc) = store::encrypt(&cookie) else {
             lap.gagal += 1;
             continue;
@@ -833,13 +838,16 @@ fn terapkan_pulih(
                 a.id = lokal.id.clone();
                 a.last_error.clear();
                 a.browser_tracker_id = lokal.browser_tracker_id;
+                disentuh.push(a.id.clone());
                 *lokal = a;
                 lap.diganti += 1;
             } else {
                 lap.gagal += 1;
             }
         } else {
-            a.id = uuid::Uuid::new_v4().to_string();
+            let baru = uuid::Uuid::new_v4().to_string();
+            peta_akun.insert(std::mem::replace(&mut a.id, baru.clone()), baru.clone());
+            disentuh.push(baru);
             while a.browser_tracker_id == 0 || s.accounts.iter().any(|x| x.browser_tracker_id == a.browser_tracker_id) {
                 a.browser_tracker_id = rand::thread_rng().gen_range(100_000..900_000_000);
             }
@@ -847,10 +855,37 @@ fn terapkan_pulih(
             lap.ditambah += 1;
         }
     }
+    let ada: std::collections::HashSet<String> = s.accounts.iter().map(|a| a.id.clone()).collect();
+    for a in s.accounts.iter_mut().filter(|a| disentuh.contains(&a.id)) {
+        a.target_sendiri = petakan_ikuti_akun(a.target_sendiri.take(), &a.id, &peta_akun, &ada);
+    }
     for sv in server {
         if !s.server_tersimpan.iter().any(|x| cadangan::kunci_server(x) == cadangan::kunci_server(&sv)) {
             s.server_tersimpan.push(store::ServerTersimpan { id: uuid::Uuid::new_v4().to_string(), ..sv });
             lap.server_baru += 1;
+        }
+    }
+}
+
+fn petakan_ikuti_akun(
+    t: Option<TargetLuncur>,
+    diri: &str,
+    peta: &std::collections::HashMap<String, String>,
+    ada: &std::collections::HashSet<String>,
+) -> Option<TargetLuncur> {
+    let mut t = t?;
+    if t.ikuti_akun.is_empty() {
+        return Some(t);
+    }
+    let baru = peta.get(&t.ikuti_akun).cloned().or_else(|| ada.contains(&t.ikuti_akun).then(|| t.ikuti_akun.clone()));
+    match baru {
+        Some(id) if id != diri => {
+            t.ikuti_akun = id;
+            Some(t)
+        }
+        _ => {
+            t.ikuti_akun.clear();
+            (!t.place_id.is_empty()).then_some(t)
         }
     }
 }
@@ -1491,12 +1526,13 @@ async fn diagnosa_lanjut(store: &Mutex<Store>, pelacak: Option<&pantau::Pelacak>
         let n = |f: &dyn Fn(&store::TargetLuncur) -> bool| sendiri.iter().filter(|x| f(x)).count();
         let _ = writeln!(
             t,
-            "Own targets: {} accounts (follow a player {}, specific server {}, private server {}, game only {}) | saved servers: {}",
+            "Own targets: {} accounts (follow a player {}, follow an account {}, specific server {}, private server {}, game only {}) | saved servers: {}",
             sendiri.len(),
             n(&|x| !x.ikuti.trim().is_empty()),
+            n(&|x| !x.ikuti_akun.trim().is_empty()),
             n(&|x| !x.job_id.trim().is_empty()),
             n(&|x| !x.link_code.trim().is_empty()),
-            n(&|x| x.ikuti.trim().is_empty() && x.job_id.trim().is_empty() && x.link_code.trim().is_empty() && !x.place_id.trim().is_empty()),
+            n(&|x| x.ikuti.trim().is_empty() && x.ikuti_akun.trim().is_empty() && x.job_id.trim().is_empty() && x.link_code.trim().is_empty() && !x.place_id.trim().is_empty()),
             s.server_tersimpan.len()
         );
     }
@@ -2906,6 +2942,19 @@ fn rapikan_target_sendiri(t: Option<TargetLuncur>) -> Result<Option<TargetLuncur
         return Ok(Some(TargetLuncur { ikuti, ..Default::default() }));
     }
     let place_id: String = t.place_id.chars().filter(|c| c.is_ascii_digit()).collect();
+    let ikuti_akun = t.ikuti_akun.trim().to_string();
+    if !ikuti_akun.is_empty() {
+        if ikuti_akun.len() > 80 || place_id.len() > 20 {
+            return Err("That launch target is not valid.".into());
+        }
+        return Ok(Some(TargetLuncur {
+            ikuti_akun,
+            place_id,
+            game_name: t.game_name.chars().take(200).collect(),
+            game_icon: t.game_icon.chars().take(600).collect(),
+            ..Default::default()
+        }));
+    }
     let link_code = t.link_code.trim().to_string();
     if place_id.is_empty() && link_code.is_empty() {
         return Ok(None);
@@ -2923,10 +2972,22 @@ fn rapikan_target_sendiri(t: Option<TargetLuncur>) -> Result<Option<TargetLuncur
     }))
 }
 
+fn cek_ikuti_akun(t: Option<&TargetLuncur>, ids: &[String], ada: impl Fn(&str) -> bool) -> Result<(), String> {
+    let Some(id) = t.map(|t| t.ikuti_akun.as_str()).filter(|id| !id.is_empty()) else { return Ok(()) };
+    if ids.iter().any(|x| x == id) {
+        return Err("An account can't follow itself.".into());
+    }
+    if !ada(id) {
+        return Err("That account no longer exists.".into());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn atur_target_akun(state: State<AppState>, ids: Vec<String>, target: Option<TargetLuncur>) -> Result<Vec<AkunView>, String> {
     let t = rapikan_target_sendiri(target)?;
     let mut s = state.store.lock().unwrap_or_else(|e| e.into_inner());
+    cek_ikuti_akun(t.as_ref(), &ids, |id| s.find(id).is_some())?;
     let lama: Vec<(String, Option<TargetLuncur>)> = s
         .accounts
         .iter()
@@ -4821,6 +4882,26 @@ async fn server_join_akun(state: State<'_, AppState>, id: String, sejak: i64) ->
         .map(|(place_id, job_id)| ServerJoin { place_id, job_id }))
 }
 
+#[derive(Serialize, Clone, Debug, PartialEq)]
+struct ServerAkun {
+    place_id: u64,
+    job_id: String,
+    game_name: String,
+    pribadi: bool,
+}
+
+fn server_akun_dari(daftar: Vec<pantau::ServerKlien>, id: &str) -> Option<ServerAkun> {
+    daftar
+        .into_iter()
+        .find(|k| k.akun_id == id)
+        .map(|k| ServerAkun { place_id: k.place_id, job_id: k.job_id, game_name: k.game_name, pribadi: k.pribadi })
+}
+
+#[tauri::command]
+fn server_akun_kini(state: State<AppState>, id: String) -> Option<ServerAkun> {
+    server_akun_dari(state.pelacak.server_terkini(), &id)
+}
+
 #[derive(Serialize)]
 struct CalonIkuti {
     user_id: u64,
@@ -4831,6 +4912,7 @@ struct CalonIkuti {
     place_id: u64,
     job_id: String,
     akun_cam: bool,
+    akun_id: String,
 }
 
 #[tauri::command]
@@ -4853,6 +4935,7 @@ async fn calon_ikuti(state: State<'_, AppState>, id: String) -> Result<Vec<Calon
             place_id: k.place_id,
             job_id: k.job_id,
             akun_cam: true,
+            akun_id: k.akun_id,
         });
     }
     let teman = roblox::teman_online(&cookie, uid).await?;
@@ -4867,6 +4950,7 @@ async fn calon_ikuti(state: State<'_, AppState>, id: String) -> Result<Vec<Calon
             place_id: t.place_id,
             job_id: String::new(),
             akun_cam: false,
+            akun_id: String::new(),
         });
     }
     Ok(hasil)
@@ -5821,6 +5905,7 @@ fn main() {
             buka_situs,
             pilih_server_bersama,
             server_join_akun,
+            server_akun_kini,
             calon_ikuti,
             daftar_server_pribadi_semua,
             server_sepi,

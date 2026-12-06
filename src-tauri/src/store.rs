@@ -536,6 +536,8 @@ pub struct TargetLuncur {
     pub sama: String,
     #[serde(default)]
     pub fps: String,
+    #[serde(default)]
+    pub ikuti_akun: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default, Debug)]

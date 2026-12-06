@@ -1,8 +1,10 @@
 import { useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Ban, Check, Copy, Crosshair, Loader2, Lock, MoreHorizontal, Pencil, Power, RefreshCw, Users, X } from '@/components/ikon'
 import { api, tidur } from '@/api/api'
 import type { DetailVip, PerubahanVip, ServerMilik } from '@/api/types'
 import { beriTahu, minta, pilihServer, salinTeks, setDipilih, useCam } from '@/stores/cam'
+import { useUIStore } from '@/stores/uiStore'
 import { cn } from '@/utils/cn'
 import { Button } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Controls'
@@ -27,6 +29,7 @@ function teksBerlaku(b: Baris) {
 }
 
 export function KelolaPribadi() {
+  const navigate = useNavigate()
   const akun = useCam((s) => s.akun)
   const [baris, setBaris] = useState<Baris[]>([])
   const [detail, setDetail] = useState<Record<string, DetailVip>>({})
@@ -144,9 +147,12 @@ export function KelolaPribadi() {
     try {
       const d = await ambilDetail(b)
       if (!d.link) return void beriTahu('Roblox gave no invite link for this private server.', 'salah')
-      pilihServer({ placeId: b.place_id, jobId: '', linkCode: d.link, gameName: b.nama_game, gameIcon: '', nama: b.nama })
       setDipilih([b.akun_id])
-      beriTahu(`Ticked its owner, ${alias(b.akun_id)}.`)
+      useCam.setState({ filterFolder: 'semua' })
+      useUIStore.getState().setFilterStatus('semua')
+      useUIStore.getState().setCariAkun('')
+      pilihServer({ placeId: b.place_id, jobId: '', linkCode: d.link, gameName: b.nama_game, gameIcon: '', nama: b.nama }, `Private server ${b.nama} is the launch target. Ticked its owner, ${alias(b.akun_id)}: press Launch.`)
+      navigate('/accounts')
     } catch (e) {
       beriTahu(`Private server "${b.nama}": ${e}`, 'salah')
     }

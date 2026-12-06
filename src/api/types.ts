@@ -138,6 +138,7 @@ export interface CalonIkuti {
   place_id: number
   job_id: string
   akun_cam: boolean
+  akun_id: string
 }
 
 export interface TargetLuncur {
@@ -150,6 +151,14 @@ export interface TargetLuncur {
   jeda: string
   sama: '' | 'pilih' | 'ikuti' | 'sepi' | 'sendiri'
   fps: string
+  ikuti_akun?: string
+}
+
+export interface ServerAkun {
+  place_id: number
+  job_id: string
+  game_name: string
+  pribadi: boolean
 }
 
 export interface ServerTersimpan {
@@ -436,6 +445,8 @@ export interface StatusMonitor {
   masuk_at: number | null
   place_id: number | null
   game_name: string
+  job_id: string
+  pribadi: boolean
   rejoin: number
 }
 

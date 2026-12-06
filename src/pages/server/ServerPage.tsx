@@ -12,6 +12,7 @@ import { Select } from '@/components/ui/Select'
 import { EmptyState } from '@/components/ui/Feedback'
 import { PemilihGame } from '@/components/akun/PemilihGame'
 import { jenisServer } from '@/pages/akun/TabLuncur'
+import { tautanServer } from '@/lib/tautan'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Jelajah } from './Jelajah'
 import { KelolaPribadi } from './KelolaPribadi'
@@ -20,8 +21,6 @@ const BATAS_MUAT = 15
 
 type InfoBaris = Pick<WilayahServer, 'mulai_ms' | 'versi' | 'status'>
 
-export const tautanServer = (placeId: number | string, jobId: string) =>
-  `https://www.roblox.com/games/start?placeId=${placeId}&gameInstanceId=${jobId}`
 
 export function teksUptime(detik: number) {
   const t = Math.max(0, Math.floor(detik))
@@ -58,6 +57,8 @@ export function ServerPage() {
 
 function ServerTersimpanBagian() {
   const daftar = useCam((s) => s.serverTersimpan)
+  const navigate = useNavigate()
+  const pakai = (s: ServerTersimpan) => { pakaiServerTersimpan(s); navigate('/accounts') }
   const [buka, setBuka] = useState(true)
   return (
     <section className="border-b border-line-subtle" aria-label="Saved servers">
@@ -70,7 +71,7 @@ function ServerTersimpanBagian() {
       {buka ? (
         daftar.length ? (
           <ul className="px-3 pb-3">
-            {daftar.map((s) => <BarisTersimpan key={s.id} s={s} />)}
+            {daftar.map((s) => <BarisTersimpan key={s.id} s={s} onPakai={pakai} />)}
           </ul>
         ) : (
           <p className="px-5 pb-4 text-sm leading-relaxed text-content-muted">
@@ -82,7 +83,7 @@ function ServerTersimpanBagian() {
   )
 }
 
-function BarisTersimpan({ s }: { s: ServerTersimpan }) {
+function BarisTersimpan({ s, onPakai }: { s: ServerTersimpan; onPakai: (s: ServerTersimpan) => void }) {
   const [ubah, setUbah] = useState(false)
   const [nama, setNama] = useState(s.nama)
   const [yakin, setYakin] = useState(false)
@@ -95,8 +96,8 @@ function BarisTersimpan({ s }: { s: ServerTersimpan }) {
   return (
     <li
       tabIndex={0}
-      onDoubleClick={() => pakaiServerTersimpan(s)}
-      onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) pakaiServerTersimpan(s) }}
+      onDoubleClick={() => onPakai(s)}
+      onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onPakai(s) }}
       className="group flex items-center gap-3 rounded-md px-2 py-1.5 outline-none hover:bg-surface-2/50 focus-visible:ring-2 focus-visible:ring-accent/60"
     >
       <IkonGame url={s.game_icon} />
@@ -116,7 +117,7 @@ function BarisTersimpan({ s }: { s: ServerTersimpan }) {
       </div>
       {!ubah ? (
         <div className="flex shrink-0 items-center gap-1">
-          <Button size="sm" variant="secondary" onClick={() => pakaiServerTersimpan(s)}>Use</Button>
+          <Button size="sm" variant="secondary" onClick={() => onPakai(s)}>Use</Button>
           <button type="button" aria-label={`Rename ${s.nama}`} title="Rename" onClick={() => setUbah(true)} className="flex h-8 w-8 items-center justify-center rounded text-content-muted hover:bg-surface-3 hover:text-content-primary"><Pencil className="h-4 w-4" /></button>
           {yakin ? (
             <Button size="sm" variant="danger" onMouseLeave={() => setYakin(false)} onBlur={() => setYakin(false)} onClick={() => { setYakin(false); void hapusServerTersimpan(s) }}>Delete</Button>
@@ -270,7 +271,10 @@ function PenjelajahServer() {
     return [...hitung.entries()].sort((a, b) => a[0].localeCompare(b[0]))
   }, [servers, wilayah, minSlot])
 
-  const pilih = (s: ServerInfo) => pilihServer({ placeId: pid, jobId: s.job_id, gameName: nama, gameIcon: ikon })
+  const pilih = (s: ServerInfo) => {
+    pilihServer({ placeId: pid, jobId: s.job_id, gameName: nama, gameIcon: ikon })
+    navigate('/accounts')
+  }
 
   const pakaiTerbaik = async () => {
     const segar = await muat(false)
@@ -410,6 +414,7 @@ function TabelServer({ servers, wilayah, info, versiTerbaru, placeId, onPilih, o
 
 function PrivatServer({ placeId, nama, ikon }: { placeId: number; nama: string; ikon: string }) {
   const akun = useCam((s) => s.akun)
+  const navigate = useNavigate()
   const [servers, setServers] = useState<ServerPribadiGabungan[] | null>(null)
   const [info, setInfo] = useState<{ diperiksa: number; gagal: string[] } | null>(null)
   const [memuat, setMemuat] = useState(false)
@@ -432,7 +437,6 @@ function PrivatServer({ placeId, nama, ikon }: { placeId: number; nama: string; 
   }
   const pakai = (s: ServerPribadiGabungan) => {
     const namaServer = s.nama || 'Private server'
-    pilihServer({ placeId, jobId: '', linkCode: `accessCode=${s.access_code}`, gameName: nama, gameIcon: ikon, nama: namaServer })
     const bisa = s.akses.map((id) => akun.find((a) => a.id === id)).filter((a): a is NonNullable<typeof a> => !!a)
     const bukanUtama = bisa.filter((a) => !a.utama)
     const dicentang = bukanUtama.filter((a, i) => !a.user_id || bukanUtama.findIndex((b) => b.user_id === a.user_id) === i)
@@ -443,11 +447,13 @@ function PrivatServer({ placeId, nama, ikon }: { placeId: number; nama: string; 
       useUIStore.getState().setCariAkun('')
     }
     const utama = bisa.length - dicentang.length
-    beriTahu(
+    pilihServer(
+      { placeId, jobId: '', linkCode: `accessCode=${s.access_code}`, gameName: nama, gameIcon: ikon, nama: namaServer },
       dicentang.length
-        ? `Ticked ${dicentang.length === 1 ? '1 account' : `${dicentang.length} accounts`} that can join ${namaServer}${utama ? ' (the main account is left out)' : ''}.`
-        : `Only the main account can join ${namaServer}: tick it yourself to launch it there.`,
+        ? `Private server ${namaServer} is the launch target. Ticked ${dicentang.length === 1 ? '1 account' : `${dicentang.length} accounts`} that can join it${utama ? ' (the main account is left out)' : ''}: press Launch.`
+        : `Private server ${namaServer} is the launch target. Only the main account can join it: tick it yourself to launch it there.`,
     )
+    navigate('/accounts')
   }
   if (!akun.length) return <EmptyState icon={Lock} title="Add an account first." />
   if (!placeId) return <EmptyState icon={Lock} title="Pick a game above." />

@@ -23,3 +23,6 @@ export function ambilLinkCode(nilai: string): string {
   const m = v.match(/privateServerLinkCode=([\w-]+)/i)
   return m ? m[1] : v
 }
+
+export const tautanServer = (placeId: number | string, jobId: string) =>
+  `https://www.roblox.com/games/start?placeId=${placeId}&gameInstanceId=${jobId}`

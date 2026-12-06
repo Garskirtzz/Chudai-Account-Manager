@@ -6,6 +6,18 @@ export function pasangPenerjemah(fn) {
 }
 
 export const KAMUS_UI = {
+  "Joins that account's server": "Masuk ke server akun itu",
+  "Joins its server": "Masuk ke servernya",
+  "a removed account": "akun yang sudah dihapus",
+  "the account it followed was removed.": "akun yang diikutinya sudah dihapus.",
+  "Copy link": "Salin tautan",
+  "Copy Job ID": "Salin Job ID",
+  "Job ID copied.": "Job ID disalin.",
+  "Not in a server yet.": "Belum masuk server.",
+  "The game and server this client is in, from its log. Select a row to copy the join link or Job ID, or to launch other accounts there.": "Game dan server tempat klien ini berada, dari lognya. Pilih baris untuk menyalin tautan masuk atau Job ID, atau meluncurkan akun lain ke sana.",
+  "A link anyone can open to join this server": "Tautan yang bisa dibuka siapa pun untuk masuk ke server ini",
+  "Launch other accounts into this server": "Luncurkan akun lain ke server ini",
+  "A private server can't be joined by its Job ID. Use its invite link (Servers › Private servers).": "Server pribadi tidak bisa dimasuki lewat Job ID-nya. Pakai tautan undangannya (Servers › Private servers).",
   "Over the RAM limit": "Melewati batas RAM",
   "on, but Windows keeps more in RAM (memory it can’t trim, often the graphics driver’s)": "aktif, tetapi Windows menahan lebih banyak di RAM (memori yang tak bisa dipangkas, sering milik driver grafis)",
   "Raised by another program": "Dinaikkan program lain",
@@ -999,6 +1011,12 @@ export const KAMUS_UI = {
 }
 
 export const POLA_UI = [
+  [/^Server ([0-9a-f]{8})… in (.+) is the launch target\. Tick accounts, then Launch\.$/i, "Server $1… di $2 menjadi target peluncuran. Centang akun, lalu tekan Luncurkan."],
+  [/^Private server (.+?) is the launch target\. Ticked (\d+) accounts? that can join it( \(the main account is left out\))?: press Launch\.$/, (x, n, u) => `Server pribadi ${x} menjadi target peluncuran. ${n} akun yang bisa masuk dicentang${u ? " (akun utama tidak ikut)" : ""}: tekan Luncurkan.`],
+  [/^Private server (.+?) is the launch target\. Only the main account can join it: tick it yourself to launch it there\.$/, "Server pribadi $1 menjadi target peluncuran. Hanya akun utama yang bisa masuk: centang sendiri untuk meluncurkannya ke sana."],
+  [/^Private server (.+?) is the launch target\. Ticked its owner, (.+): press Launch\.$/, "Server pribadi $1 menjadi target peluncuran. Pemiliknya, $2, dicentang: tekan Luncurkan."],
+  [/^Private server (.+) is the launch target\.$/, "Server pribadi $1 menjadi target peluncuran."],
+  [/^(\d+) here$/, "$1 di sini"],
   [/^Added (\d+) flags?\. Save to keep them\.$/, "$1 flag ditambahkan. Simpan untuk mempertahankannya."],
   [/^Not a valid flag value \(use text, a number or true\/false\): (.+)$/, "Bukan nilai flag yang sah (pakai teks, angka atau true/false): $1"],
   [/^Imported (\d+) flags? from the client’s file\. Save to keep them\.$/, "$1 flag diimpor dari berkas klien. Simpan untuk mempertahankannya."],
@@ -1039,7 +1057,15 @@ export const POLA_UI = [
   [/^Move all (\d+) to another game or server$/, "Pindahkan $1 akun ini ke game atau server lain"],
   [/^Change where (.+) goes$/, "Ubah tujuan $1"],
   [/^Saved for these (\d+) accounts\.$/, "Disimpan untuk $1 akun ini."],
+  [/^Your account · in (.+) · follows it each launch$/, "Akun Anda · di $1 · diikuti setiap peluncuran"],
   [/^Your account · in (.+)$/, "Akun Anda · di $1"],
+  [/^Joins its server, else (.+)$/, "Masuk ke servernya, atau $1"],
+  [/^(.+) follows (.+) into server ([0-9a-f]{8})…\.$/i, "$1 mengikuti $2 ke server $3…."],
+  [/^(.+): (.+) is not in a game right now, so (.+) joins (.+)\.$/, "$1: $2 sedang tidak bermain, jadi $3 masuk ke $4."],
+  [/^(.+): (.+) is in a private server, so (.+) joins (.+)\.$/, "$1: $2 sedang di server pribadi, jadi $3 masuk ke $4."],
+  [/^(.+): the account it followed was removed, so it joins (.+)\.$/, "$1: akun yang diikutinya sudah dihapus, jadi akun itu masuk ke $2."],
+  [/^Server ([0-9a-f]{8})… (no longer exists|is full), so (?:(\d+) accounts join|(.+) joins) (.+) on another server\.$/i, (id, why, n, alias, game) => `Server ${id}… ${why === 'is full' ? 'penuh' : 'sudah tidak ada'}, jadi ${n ? `${n} akun` : alias} masuk ke ${game} di server lain.`],
+  [/^(.+) is not in a game right now\.$/, "$1 sedang tidak bermain."],
   [/^Follow · in (.+)$/, "Ikuti · di $1"],
   [/^(.+) · checked when launching$/, (x) => `${dalam(x)} · diperiksa saat peluncuran`],
   [/^Server ([0-9a-f]{8})…$/i, "Server $1…"],
@@ -1073,7 +1099,7 @@ export const POLA_UI = [
   [/^(\d+) Robux$/, "$1 Robux"],
   [/^(Own target: current launch target|Clear own target) \((\d+) accounts\)$/, (x, n) => `${x === "Clear own target" ? "Hapus target sendiri" : "Target sendiri: target peluncuran saat ini"} (${n} akun)`],
   [/^Own launch target: (.+)$/, "Target sendiri: $1"],
-  [/^Own launch target for (.+?): (.+)\.$/, (a, g) => `Target sendiri untuk ${a.replace(/^(\d+) accounts$/, "$1 akun")}: ${g === "Private server link" ? "tautan server pribadi" : g}.`],
+  [/^Own launch target for (.+?): (.+)\.$/, (a, g) => `Target sendiri untuk ${a.replace(/^(\d+) accounts$/, "$1 akun")}: ${g === "Private server link" ? "tautan server pribadi" : g.startsWith("Following ") ? dalam(g) : g}.`],
   [/^Own launch target cleared for (.+)\.$/, (a) => `Target sendiri dihapus untuk ${a.replace(/^(\d+) accounts$/, "$1 akun")}.`],
   [/^Own targets: (\d+) of (\d+) accounts launch into their own game or server\.$/, "Target sendiri: $1 dari $2 akun masuk ke game atau server sendiri."],
   [/^Own target: (.+)$/, (e) => `Target sendiri: ${dalam(e)}`],
@@ -1247,7 +1273,7 @@ export const POLA_UI = [
   [/^(.+) — change it in the Launch panel$/, "$1 — ubah di panel Launch"],
   [/^Following (.+) into (.+)\.$/, "Mengikuti $1 ke $2."],
   [/^Following (.+)\.$/, "Mengikuti $1."],
-  [/^Following (.+)$/, "Mengikuti $1"],
+  [/^Following (.+)$/, (x) => `Mengikuti ${x === "a removed account" ? "akun yang sudah dihapus" : x}`],
   [/^Showing: (.+)$/, "Menampilkan: $1"],
   [/^Session: (.+)$/, (x) => `Sesi: ${x.split(", ").map((t) => dalam(t)).join(", ")}`],
   [/^A Roblox client is already open \((.+)\)\.$/, (n) => `Klien Roblox sudah terbuka (${n.replace(/opened outside CAM/g, "dibuka di luar CAM")}).`],
@@ -1330,6 +1356,7 @@ export const POLA_UI = [
 ]
 
 export const POLA_UI_AKHIR = [
+  [/^with (.+)$/, (x) => `bersama ${x === 'a removed account' ? 'akun yang sudah dihapus' : x}`],
   [/^Saved (.{1,40})\.$/, "$1 disimpan."],
   [/^Deleted (.{1,40})\.$/, "$1 dihapus."],
 ]

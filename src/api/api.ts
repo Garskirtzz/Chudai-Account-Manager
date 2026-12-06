@@ -172,6 +172,7 @@ export const api = {
   serverSepi: (placeId: number, n: number) => invoke<string[]>('server_sepi', { placeId, n }),
   serverJoinAkun: (id: string, sejak: number) => invoke<T.ServerJoin | null>('server_join_akun', { id, sejak }),
   calonIkuti: (id: string) => invoke<T.CalonIkuti[]>('calon_ikuti', { id }),
+  serverAkunKini: (id: string) => invoke<T.ServerAkun | null>('server_akun_kini', { id }),
   daftarServerPribadiSemua: (placeId: number) => invoke<T.PribadiSemua>('daftar_server_pribadi_semua', { placeId }),
   wilayahServerBanyak: (akunId: string, placeId: number, jobIds: string[]) => invoke<T.WilayahServer[]>('wilayah_server_banyak', { akunId, placeId, jobIds }),
   periksaServer: (akunId: string, placeId: number, jobId: string) => invoke<T.PeriksaServer>('periksa_server', { akunId, placeId, jobId }),

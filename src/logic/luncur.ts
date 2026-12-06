@@ -37,7 +37,7 @@ const paramLuncur = () => paramDari(get().param)
 
 export function paramSendiri(a: Akun): PL | null {
   const t = a.target_sendiri
-  if (!t || t.ikuti || (!t.place_id && !t.link_code)) return null
+  if (!t || t.ikuti || t.ikuti_akun || (!t.place_id && !t.link_code)) return null
   return paramDari({ placeId: t.place_id, jobId: t.job_id, linkCode: t.link_code, gameName: t.game_name, gameIcon: t.game_icon })
 }
 
@@ -46,7 +46,7 @@ async function serverSiap(p: ParamLuncur, acuan: Akun | undefined) {
   if (!acuan) return { ok: true as const }
   try {
     const h = await api.periksaServer(acuan.id, Number(p.placeId), p.jobId)
-    if (!h.bisa) return { ok: false as const, pesan: h.pesan }
+    if (!h.bisa) return { ok: false as const, pesan: h.pesan, status: h.status }
     if (h.versi) {
       const terbaru = await api.versiPlaceTerbaru(acuan.id, Number(p.placeId)).catch(() => 0)
       if (terbaru && h.versi < terbaru) beriTahu(`Server ${p.jobId.slice(0, 8)}… still runs version ${h.versi} (latest ${terbaru}). Roblox may move the accounts to another server.`, 'salah')
@@ -304,6 +304,29 @@ export async function luncurkanDaftar(daftar: Akun[], sumber: Antrean['sumber'],
           else sendiri.set(a.id, { placeId: u.placeId || 0, jobId: '', linkCode: '', accessCode: '', shareCode: '', gameName: u.game || '', gameIcon: '', followUserId: u.id })
         }
       }
+      for (const a of daftar) {
+        const t = a.target_sendiri
+        const id = t?.ikuti_akun
+        if (!t || !id) continue
+        const lain = get().akun.find((x) => x.id === id)
+        const sv = lain ? await aman(() => api.serverAkunKini(id), null) : null
+        if (sv && !sv.pribadi && sv.job_id && sv.place_id) {
+          const samaGame = String(sv.place_id) === String(t.place_id)
+          sendiri.set(a.id, { placeId: sv.place_id, jobId: sv.job_id, linkCode: '', accessCode: '', shareCode: '', gameName: sv.game_name || (samaGame ? t.game_name : ''), gameIcon: samaGame ? t.game_icon : '' })
+          beriTahu(`${a.alias} follows ${lain!.alias} into server ${pendekJob(sv.job_id)}.`)
+          continue
+        }
+        const place = Number(String(t.place_id || '').replace(/\D/g, '')) || 0
+        if (!place) {
+          gagalIkuti.set(a.id, lain ? `Own target: ${lain.alias} is not in a game right now.` : 'Own target: the account it followed was removed.')
+          continue
+        }
+        const game = t.game_name || `Place ${place}`
+        beriTahu(!lain ? `${a.alias}: the account it followed was removed, so it joins ${game}.`
+          : sv?.pribadi ? `${a.alias}: ${lain.alias} is in a private server, so ${a.alias} joins ${game}.`
+            : `${a.alias}: ${lain.alias} is not in a game right now, so ${a.alias} joins ${game}.`, 'salah')
+        sendiri.set(a.id, { placeId: place, jobId: '', linkCode: '', accessCode: '', shareCode: '', gameName: t.game_name || '', gameIcon: t.game_icon || '' })
+      }
     }
     const keUtama = daftar.filter((a) => !sendiri.has(a.id) && !gagalIkuti.has(a.id))
     const acuan = daftar[0]
@@ -339,15 +362,33 @@ export async function luncurkanDaftar(daftar: Akun[], sumber: Antrean['sumber'],
       const ag = anggota(pg)
       const cek = await serverSiap(pg, ag[0])
       if (cek.ok) continue
+      if (cek.status === 5 || cek.status === 6 || cek.status === 22) {
+        const game = pg.gameName || `Place ${pg.placeId}`
+        const siapa = ag.length === 1 ? `${ag[0].alias} joins` : `${ag.length} accounts join`
+        beriTahu(`Server ${pendekJob(pg.jobId)} ${cek.status === 5 ? 'no longer exists' : 'is full'}, so ${siapa} ${game} on another server.`, 'salah')
+        pg.jobId = ''
+        continue
+      }
       if (ag.some((a) => !sendiri.has(a.id))) return void beriTahu(`Launch not started: ${cek.pesan}`, 'salah')
       for (const a of ag) gagalSendiri.set(a.id, `Own target: ${cek.pesan}`)
+    }
+    const grupAkhir = new Map<string, PL>()
+    for (const a of daftar) {
+      if (gagalSendiri.has(a.id)) continue
+      const pg = pAkun.get(a.id)!
+      const k = kunci(pg)
+      const ada = grupAkhir.get(k)
+      if (!ada) { grupAkhir.set(k, pg); continue }
+      if (ada === pg) continue
+      if (!ada.gameName && pg.gameName) { ada.gameName = pg.gameName; ada.gameIcon = pg.gameIcon || ada.gameIcon }
+      pAkun.set(a.id, ada)
     }
     const jobSepi: Record<string, string> = {}
     const aksesSendiri: Record<string, string> = {}
     const ikutiGrup = new Set<PL>()
     const grupBersama = new Map<PL, { job: string; placeId: number; mulai: boolean; diganti: boolean }>()
     const ikutBersama = new Set<string>()
-    for (const pg of grup.values()) {
+    for (const pg of grupAkhir.values()) {
       if (sesi.batal) break
       const ag = anggota(pg).filter((a) => !gagalSendiri.has(a.id))
       const umum = !target && !pg.jobId && !pg.linkCode && !pg.accessCode && !pg.shareCode && !pg.followUserId
