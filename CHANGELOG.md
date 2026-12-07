@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.10 — 7 Dec 2026
+
+- **An own target never pins a server without saying so.** When an account's own target joins one specific server, the Output message now names it ("Own launch target for Alt 2: Steal an Anime Pack · server 5c489b1e…"), or says "private server". Before, it named only the game.
+- **"Own target: current launch target" copies the game only.** The crosshair on the details card, the right-click menu and the selection bar no longer copy the launch target's server into an account's own target. The game's server rule picks the server; to pin one, pick it in the account's own target. A private server link and Follow player are copied as before, and the Output says when a server was left out.
+
 ## 0.15.9 — 6 Dec 2026
 
 - **A closed or full server no longer stops an account from launching.** When an account's own launch target or the main launch target points to a server that has closed or is full, CAM now launches the account into the same game on another server, using that game's server rule in the Launch plan (Roblox picks, Emptiest, All together or Own private server). Rejoin last server does the same and lets Roblox pick the server. The Output says which server was skipped and why. Before, the account failed with "That server no longer exists" and Roblox never opened.

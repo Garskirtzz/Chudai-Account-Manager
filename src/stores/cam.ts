@@ -831,24 +831,36 @@ export const namaTargetSendiri = (t: TargetLuncur) => (t.ikuti ? `Following ${t.
   : t.ikuti_akun ? `Following ${get().akun.find((a) => a.id === t.ikuti_akun)?.alias || 'a removed account'}`
     : t.game_name || (t.place_id ? `Place ${t.place_id}` : 'Private server link'))
 
+const pesanTargetSendiri = (t: TargetLuncur) => {
+  const n = namaTargetSendiri(t)
+  if (t.ikuti || t.ikuti_akun) return n
+  if (t.link_code) return t.place_id ? `${n} · private server` : n
+  return t.job_id ? `${n} · server ${t.job_id.slice(0, 8)}…` : n
+}
+
 export async function pasangTargetSendiri(ids: string[]) {
   const p = get().param
   const ikuti = p.ikuti.trim()
   if (!ikuti && !String(p.placeId).replace(/\D/g, '') && !p.linkCode.trim()) return void beriTahu('Pick a game or paste a private server link under Launch target first.', 'salah')
   const t: TargetLuncur = ikuti
     ? { place_id: '', game_name: '', game_icon: '', job_id: '', link_code: '', ikuti, jeda: '', sama: '', fps: '' }
-    : { place_id: String(p.placeId), game_name: p.gameName || '', game_icon: p.gameIcon || '', job_id: p.jobId || '', link_code: p.linkCode || '', ikuti: '', jeda: '', sama: '', fps: '' }
-  await aturTargetAkun(ids, t)
+    : { place_id: String(p.placeId), game_name: p.gameName || '', game_icon: p.gameIcon || '', job_id: '', link_code: p.linkCode || '', ikuti: '', jeda: '', sama: '', fps: '' }
+  const job = ikuti || p.linkCode.trim() ? '' : p.jobId.trim()
+  if ((await aturTargetAkun(ids, t)) && job) {
+    beriTahu(`The launch target's server (${job.slice(0, 8)}…) isn't copied to own targets: the game's server rule picks one. To pin a server, pick it in the account's own target.`)
+  }
 }
 
-export async function aturTargetAkun(ids: string[], t: TargetLuncur | null) {
+export async function aturTargetAkun(ids: string[], t: TargetLuncur | null): Promise<boolean> {
   const nama = ids.length === 1 ? get().akun.find((a) => a.id === ids[0])?.alias ?? '' : `${ids.length} accounts`
   try {
     await api.aturTargetAkun(ids, t)
     await muat()
-    beriTahu(t ? `Own launch target for ${nama}: ${namaTargetSendiri(t)}.` : `Own launch target cleared for ${nama}.`, 'benar')
+    beriTahu(t ? `Own launch target for ${nama}: ${pesanTargetSendiri(t)}.` : `Own launch target cleared for ${nama}.`, 'benar')
+    return true
   } catch (e) {
     beriTahu(`Own target: ${e}`, 'salah')
+    return false
   }
 }
 
